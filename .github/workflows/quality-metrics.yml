@@ -36,12 +36,12 @@ jobs:
       FAIL_THRESHOLD_INPUT: ${{ github.event.inputs.fail_threshold }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4.4.0
       with:
         persist-credentials: false
 
     - name: Set up Python 3.12
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v5.6.0
       with:
         python-version: '3.12'
 
@@ -148,7 +148,7 @@ jobs:
         fi
 
     - name: Upload quality reports
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v4.6.2
       with:
         name: quality-metrics-reports
         path: quality_*.txt
