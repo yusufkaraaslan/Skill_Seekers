@@ -49,6 +49,16 @@ class OpenAICompatibleAdaptor(SkillAdaptor):
         """
         return self.DEFAULT_API_ENDPOINT
 
+    def _chat_client(self, api_key: str) -> Any:
+        """Client exposing ``chat.completions.create`` for upload validation.
+
+        Defaults to the OpenAI SDK against ``_api_base_url()``; subclasses whose
+        transport is not the OpenAI SDK (e.g. LiteLLM) override this.
+        """
+        from openai import OpenAI
+
+        return OpenAI(api_key=api_key, base_url=self._api_base_url())
+
     def format_skill_md(self, skill_dir: Path, metadata: SkillMetadata) -> str:
         """
         Format SKILL.md as system instructions (no YAML frontmatter).
@@ -191,7 +201,7 @@ Always prioritize accuracy by consulting the attached documentation files before
             }
 
         try:
-            from openai import OpenAI, APITimeoutError, APIConnectionError
+            from openai import APITimeoutError, APIConnectionError
         except ImportError:
             return {
                 "success": False,
@@ -233,10 +243,7 @@ Always prioritize accuracy by consulting the attached documentation files before
                 if knowledge_dir.exists():
                     knowledge_count = len(list(knowledge_dir.rglob("*.md")))
 
-                client = OpenAI(
-                    api_key=api_key,
-                    base_url=self._api_base_url(),
-                )
+                client = self._chat_client(api_key)
 
                 client.chat.completions.create(
                     model=model,
