@@ -280,7 +280,7 @@ Examples:
             # Get API key from environment
             api_key = os.environ.get(adaptor.get_env_var_name(), "").strip()
 
-            if not api_key:
+            if not api_key and adaptor.requires_api_key():
                 # No API key - show helpful message but DON'T fail
                 print("\n" + "=" * 60)
                 print("💡 Automatic Upload")
