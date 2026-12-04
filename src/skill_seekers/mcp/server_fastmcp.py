@@ -1093,7 +1093,7 @@ async def fetch_config(
 
     Args:
         config_name: Name of the config to download (e.g., 'react', 'django', 'godot'). Required for git modes. Omit to list all available configs in API mode.
-        destination: Directory to save the config file (default: 'configs/')
+        destination: Directory inside configs/ to save the config file (default: 'configs/'). Paths that resolve outside configs/ are rejected.
         list_available: List all available configs from the API (only works in API mode, default: false)
         category: Filter configs by category when listing in API mode (e.g., 'web-frameworks', 'game-engines', 'devops')
         git_url: Git repository URL containing configs. If provided, fetches from git instead of API. Supports HTTPS and SSH URLs. Example: 'https://github.com/myorg/configs.git'
