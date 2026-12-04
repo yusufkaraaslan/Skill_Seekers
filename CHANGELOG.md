@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Allow inline video with an explicitly selected MiniMax-M4 on the OpenAI-compatible and Anthropic-compatible APIs.
+
 ## [3.11.0] - 2026-11-27
 
 OpenAI uploads now return a vector store ID for Responses API file search. Applications that passed the previous assistant ID to a thread or run should use the new ID with the Responses API. Existing OpenAI ZIP packages can be uploaded directly. [Migration example](https://github.com/yusufkaraaslan/Skill_Seekers/blob/v3.11.0/docs/integrations/OPENAI_INTEGRATION.md#step-5-ask-a-question-using-the-responses-api)
