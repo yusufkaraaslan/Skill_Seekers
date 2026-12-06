@@ -556,3 +556,25 @@ class TestConfigManagerDefaultAgent:
         # Re-instantiate to verify persistence
         mgr2 = ConfigManager()
         assert mgr2.get_default_agent() == "openai"
+
+
+def test_claude_default_model_reaches_messages_api(
+    tmp_path, monkeypatch, anthropic_messages_endpoint
+):
+    from skill_seekers.cli.enhance_command import main
+
+    base_url, requests = anthropic_messages_endpoint
+    skill_dir = _make_skill_dir(tmp_path)
+    (skill_dir / "references").mkdir()
+    (skill_dir / "references" / "guide.md").write_text("# Reference", encoding="utf-8")
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.delenv("SKILL_SEEKER_MODEL", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", base_url)
+    monkeypatch.setattr(sys, "argv", ["enhance", str(skill_dir), "--target", "claude"])
+
+    assert main() == 0
+    ((path, body),) = requests
+    assert path == "/v1/messages"
+    assert body["model"] == "claude-sonnet-5-5"
+    assert (skill_dir / "SKILL.md").read_text(encoding="utf-8") == "ok"
