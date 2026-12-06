@@ -99,7 +99,7 @@ AGENT_PRESETS = {
 
 # Default models per API provider
 DEFAULT_MODELS = {
-    "anthropic": "claude-sonnet-4-20250514",
+    "anthropic": "claude-sonnet-5-5",
     "moonshot": "moonshot-v1-auto",
     "google": "gemini-2.0-flash",
     "openai": "gpt-4o",
@@ -126,6 +126,7 @@ API_PROVIDERS: tuple[dict[str, Any], ...] = (
     {
         "provider": "anthropic",
         "target": "claude",
+        "supports_temperature": False,  # Native Claude no longer accepts sampling parameters.
         "env_vars": ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"),
         "protocol": "anthropic",
         "supports_images": True,
@@ -740,8 +741,8 @@ class AgentClient:
             output_file: Path for agent to write output (LOCAL mode, some agents)
             cwd: Working directory for LOCAL mode subprocess
             system: Optional system prompt (API mode only)
-            temperature: Optional sampling temperature (API mode only;
-                None = provider default)
+            temperature: Sampling temperature for providers that support it (API mode only).
+                None uses the provider default. Native Claude always omits this parameter.
             thinking: MiniMax reasoning mode (``adaptive`` or ``disabled``).
 
         Returns:
@@ -839,7 +840,7 @@ class AgentClient:
                     kwargs["extra_body"] = {"thinking": {"type": thinking_mode}}
                 if system is not None:
                     kwargs["system"] = system
-                if temperature is not None:
+                if temperature is not None and meta.get("supports_temperature", True):
                     if meta.get("temperature_in_extra_body"):
                         # MiniMax accepts this field even when newer Anthropic
                         # SDKs omit it from their typed Messages.create options.
@@ -1254,7 +1255,7 @@ class AgentClient:
             if model:
                 return model
 
-        return default or DEFAULT_MODELS.get(provider, "claude-sonnet-4-20250514")
+        return default or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["anthropic"])
 
     @staticmethod
     def detect_default_target() -> str:

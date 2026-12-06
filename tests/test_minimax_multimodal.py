@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock
 
 import pytest
@@ -167,56 +164,21 @@ def test_minimax_vision_without_key_returns_empty(monkeypatch):
     assert _ocr_with_vision("missing.png", FrameType.CODE_EDITOR) == ("", 0.0)
 
 
-def test_anthropic_compatible_base_appends_messages_path(monkeypatch):
+def test_anthropic_compatible_base_appends_messages_path(monkeypatch, anthropic_messages_endpoint):
     pytest.importorskip("anthropic")
-    captured_paths: list[str] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):  # noqa: N802
-            captured_paths.append(self.path)
-            content_length = int(self.headers.get("Content-Length", "0"))
-            self.rfile.read(content_length)
-            body = json.dumps(
-                {
-                    "id": "message-test",
-                    "type": "message",
-                    "role": "assistant",
-                    "model": MINIMAX_DEFAULT_MODEL,
-                    "content": [{"type": "text", "text": "ok"}],
-                    "stop_reason": "end_turn",
-                    "stop_sequence": None,
-                    "usage": {"input_tokens": 1, "output_tokens": 1},
-                }
-            ).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, _format, *_args):
-            return
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        monkeypatch.setenv("MINIMAX_API_PROTOCOL", "anthropic")
-        base_url = f"http://127.0.0.1:{server.server_port}/anthropic"
-        client = AgentClient(
-            mode="api",
-            api_key="unit-test-key",
-            provider="minimax",
-            base_url=base_url,
-            model=MINIMAX_DEFAULT_MODEL,
-        )
-        assert client.call("Reply with ok", timeout=5) == "ok"
-    finally:
-        server.shutdown()
-        thread.join(timeout=5)
-        server.server_close()
-
-    assert captured_paths == ["/anthropic/v1/messages"]
+    base_url, requests = anthropic_messages_endpoint
+    monkeypatch.setenv("MINIMAX_API_PROTOCOL", "anthropic")
+    client = AgentClient(
+        mode="api",
+        api_key="unit-test-key",
+        provider="minimax",
+        base_url=f"{base_url}/anthropic",
+        model=MINIMAX_DEFAULT_MODEL,
+    )
+    assert client.call("Reply with ok", temperature=0.3, timeout=5) == "ok"
+    ((path, body),) = requests
+    assert path == "/anthropic/v1/messages"
+    assert body["temperature"] == 0.3
 
 
 # --- Generalized multimodal provider support (protocol/capability registry) ---
