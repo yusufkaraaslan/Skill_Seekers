@@ -175,8 +175,10 @@ def test_anthropic_compatible_base_appends_messages_path(monkeypatch, anthropic_
         base_url=f"{base_url}/anthropic",
         model=MINIMAX_DEFAULT_MODEL,
     )
-    assert client.call("Reply with ok", timeout=5) == "ok"
-    assert [path for path, _ in requests] == ["/anthropic/v1/messages"]
+    assert client.call("Reply with ok", temperature=0.3, timeout=5) == "ok"
+    ((path, body),) = requests
+    assert path == "/anthropic/v1/messages"
+    assert body["temperature"] == 0.3
 
 
 # --- Generalized multimodal provider support (protocol/capability registry) ---
