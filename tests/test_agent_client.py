@@ -896,15 +896,16 @@ class TestAgentClientOverrides:
         assert client.call("hi") == "out"
         assert client.client.messages.create.call_args.kwargs["model"] == "my-model"
 
-    def test_system_and_temperature_anthropic(self, monkeypatch):
-        client = self._client(monkeypatch, provider="anthropic")
-        msg = client.client.messages.create.return_value
-        msg.stop_reason = "end_turn"
-        msg.content = [type("B", (), {"text": "out"})()]
-        client.call("hi", system="be terse", temperature=0.3)
-        kwargs = client.client.messages.create.call_args.kwargs
-        assert kwargs["system"] == "be terse"
-        assert kwargs["temperature"] == 0.3
+    def test_native_anthropic_omits_temperature(self, anthropic_messages_endpoint):
+        base_url, requests = anthropic_messages_endpoint
+        client = AgentClient(
+            mode="api", api_key="sk-ant-test", provider="anthropic", base_url=base_url
+        )
+        assert client.call("hi", system="be terse", temperature=0.3, timeout=5) == "ok"
+        ((path, body),) = requests
+        assert path == "/v1/messages"
+        assert body["system"] == "be terse"
+        assert "temperature" not in body
 
     def test_system_and_temperature_openai(self, monkeypatch):
         client = self._client(monkeypatch, provider="openai")
