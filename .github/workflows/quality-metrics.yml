@@ -21,20 +21,27 @@ on:
       - 'output/**'
       - 'configs/**'
 
+permissions:
+  contents: read
+
 jobs:
   analyze:
     name: Quality Metrics Analysis
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     env:
       SKILL_DIR_INPUT: ${{ github.event.inputs.skill_dir }}
       FAIL_THRESHOLD_INPUT: ${{ github.event.inputs.fail_threshold }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4.4.0
+      with:
+        persist-credentials: false
 
     - name: Set up Python 3.12
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v5.6.0
       with:
         python-version: '3.12'
 
@@ -141,27 +148,11 @@ jobs:
         fi
 
     - name: Upload quality reports
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v4.6.2
       with:
         name: quality-metrics-reports
         path: quality_*.txt
         retention-days: 30
-      continue-on-error: true
-
-    - name: Post summary to PR
-      if: github.event_name == 'pull_request'
-      uses: actions/github-script@v7
-      with:
-        script: |
-          const fs = require('fs');
-          const summary = fs.readFileSync('quality_summary.md', 'utf8');
-
-          github.rest.issues.createComment({
-            issue_number: context.issue.number,
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: summary
-          });
       continue-on-error: true
 
     - name: Create dashboard summary
