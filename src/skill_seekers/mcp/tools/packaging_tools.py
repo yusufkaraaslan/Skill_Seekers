@@ -71,7 +71,7 @@ async def package_skill_tool(args: dict) -> list[TextContent]:
     # Check if platform-specific API key exists - only upload if available
     env_var_name = adaptor.get_env_var_name()
     has_api_key = os.environ.get(env_var_name, "").strip() if env_var_name else False
-    should_upload = auto_upload and has_api_key
+    should_upload = auto_upload and (has_api_key or not adaptor.requires_api_key())
 
     # Run package_skill.main() in-process with the same argv the subprocess got
     argv = [
@@ -112,7 +112,7 @@ async def package_skill_tool(args: dict) -> list[TextContent]:
                 output += "\n   Go to https://aistudio.google.com/ to use it"
             elif target == "openai":
                 output += "\n   Use the vector store ID above with Responses API file search."
-        elif auto_upload and not has_api_key:
+        elif auto_upload and not should_upload:
             # User wanted upload but no API key
             output += f"\n\n📝 Skill packaged successfully for {adaptor.PLATFORM_NAME}!"
             output += "\n"
@@ -324,9 +324,9 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
         # Get API key
         if not api_key:
             env_var = adaptor.get_env_var_name()
-            api_key = os.environ.get(env_var)
+            api_key = os.environ.get(env_var, "") if env_var else ""
 
-            if not api_key:
+            if not api_key and adaptor.requires_api_key():
                 return [
                     TextContent(
                         type="text",
@@ -687,7 +687,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             has_api_key = os.environ.get(env_var_name, "").strip()
 
             if not dry_run:
-                if has_api_key:
+                if has_api_key or not adaptor.requires_api_key():
                     # Upload not supported for markdown platform
                     if target == "markdown":
                         output_lines.append("⚠️  Markdown export does not support upload")

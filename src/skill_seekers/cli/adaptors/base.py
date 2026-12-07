@@ -172,6 +172,13 @@ class SkillAdaptor(ABC):
         """
         return f"{self.PLATFORM.upper()}_API_KEY"
 
+    def requires_api_key(self) -> bool:
+        """
+        Whether enhance/upload need this platform's own API key. False when the
+        transport resolves credentials itself (LiteLLM).
+        """
+        return True
+
     def supports_enhancement(self) -> bool:
         """
         Whether this platform supports AI-powered SKILL.md enhancement.

@@ -585,7 +585,7 @@ Examples:
         if not api_key:
             api_key = os.environ.get(adaptor.get_env_var_name(), "").strip()
 
-        if not api_key:
+        if not api_key and adaptor.requires_api_key():
             print(f"❌ Error: {adaptor.get_env_var_name()} not set")
             print(f"\nSet your API key for {adaptor.PLATFORM_NAME}:")
             print(f"  export {adaptor.get_env_var_name()}=...")
