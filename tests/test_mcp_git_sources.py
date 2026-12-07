@@ -36,6 +36,15 @@ def temp_dirs(tmp_path):
     return {"config": config_dir, "cache": cache_dir, "dest": dest_dir}
 
 
+def use_configs_dir(monkeypatch, temp_dirs):
+    """Chdir so fetch_config's legal write root is a temp configs/ directory."""
+    root = temp_dirs["dest"].parent
+    configs = root / "configs"
+    configs.mkdir(exist_ok=True)
+    monkeypatch.chdir(root)
+    return configs
+
+
 @pytest.fixture
 def mock_git_repo(temp_dirs):
     """Create a mock git repository with config files."""
@@ -143,7 +152,7 @@ class TestFetchConfigModes:
         mock_sm_class.return_value = mock_sm
 
         result = await fetch_config_tool(
-            {"source": "../bad", "config_name": "react", "destination": str(temp_dirs["dest"])}
+            {"source": "../bad", "config_name": "react", "destination": "configs"}
         )
 
         assert "Invalid source name" in result[0].text
@@ -151,7 +160,7 @@ class TestFetchConfigModes:
 
     @patch("skill_seekers.services.git_repo.GitConfigRepo")
     async def test_fetch_config_git_url_keeps_normal_config_name(
-        self, mock_git_repo_class, temp_dirs
+        self, mock_git_repo_class, temp_dirs, monkeypatch
     ):
         """Normal direct-Git config names continue to use their cache entry."""
         from skill_seekers.mcp.server import fetch_config_tool
@@ -160,12 +169,13 @@ class TestFetchConfigModes:
         mock_repo.clone_or_pull.return_value = temp_dirs["cache"]
         mock_repo.get_config.return_value = {"name": "react"}
         mock_git_repo_class.return_value = mock_repo
+        use_configs_dir(monkeypatch, temp_dirs)
 
         result = await fetch_config_tool(
             {
                 "config_name": "react",
                 "git_url": "https://github.com/org/configs.git",
-                "destination": str(temp_dirs["dest"]),
+                "destination": "configs",
             }
         )
 
@@ -207,7 +217,7 @@ class TestFetchConfigModes:
             assert "react" in result[0].text
             assert "vue" in result[0].text
 
-    async def test_fetch_config_api_mode_download(self, temp_dirs):
+    async def test_fetch_config_api_mode_download(self, temp_dirs, monkeypatch):
         """Test API mode - downloading specific config."""
         from skill_seekers.mcp.server import fetch_config_tool
 
@@ -232,7 +242,8 @@ class TestFetchConfigModes:
             mock_client_instance = mock_client.return_value.__aenter__.return_value
             mock_client_instance.get.side_effect = [mock_detail_response, mock_download_response]
 
-            args = {"config_name": "react", "destination": str(temp_dirs["dest"])}
+            configs = use_configs_dir(monkeypatch, temp_dirs)
+            args = {"config_name": "react", "destination": "configs"}
             result = await fetch_config_tool(args)
 
             assert len(result) == 1
@@ -240,11 +251,11 @@ class TestFetchConfigModes:
             assert "react" in result[0].text
 
             # Verify file was created
-            config_file = temp_dirs["dest"] / "react.json"
+            config_file = configs / "react.json"
             assert config_file.exists()
 
     @patch("skill_seekers.services.git_repo.GitConfigRepo")
-    async def test_fetch_config_git_url_mode(self, mock_git_repo_class, temp_dirs):
+    async def test_fetch_config_git_url_mode(self, mock_git_repo_class, temp_dirs, monkeypatch):
         """Test Git URL mode - direct git clone."""
         from skill_seekers.mcp.server import fetch_config_tool
 
@@ -260,11 +271,12 @@ class TestFetchConfigModes:
         mock_repo_instance.clone_or_pull.return_value = mock_repo_path
         mock_repo_instance.get_config.return_value = react_config
         mock_git_repo_class.return_value = mock_repo_instance
+        configs = use_configs_dir(monkeypatch, temp_dirs)
 
         args = {
             "config_name": "react",
             "git_url": "https://github.com/myorg/configs.git",
-            "destination": str(temp_dirs["dest"]),
+            "destination": "configs",
         }
         result = await fetch_config_tool(args)
 
@@ -277,13 +289,13 @@ class TestFetchConfigModes:
         mock_repo_instance.clone_or_pull.assert_called_once()
 
         # Verify file was created
-        config_file = temp_dirs["dest"] / "react.json"
+        config_file = configs / "react.json"
         assert config_file.exists()
 
     @patch("skill_seekers.services.git_repo.GitConfigRepo")
     @patch("skill_seekers.services.source_manager.SourceManager")
     async def test_fetch_config_source_mode(
-        self, mock_source_manager_class, mock_git_repo_class, temp_dirs
+        self, mock_source_manager_class, mock_git_repo_class, temp_dirs, monkeypatch
     ):
         """Test Source mode - using named source from registry."""
         from skill_seekers.mcp.server import fetch_config_tool
@@ -309,8 +321,9 @@ class TestFetchConfigModes:
         mock_repo_instance.clone_or_pull.return_value = mock_repo_path
         mock_repo_instance.get_config.return_value = react_config
         mock_git_repo_class.return_value = mock_repo_instance
+        configs = use_configs_dir(monkeypatch, temp_dirs)
 
-        args = {"config_name": "react", "source": "team", "destination": str(temp_dirs["dest"])}
+        args = {"config_name": "react", "source": "team", "destination": "configs"}
         result = await fetch_config_tool(args)
 
         assert len(result) == 1
@@ -322,7 +335,7 @@ class TestFetchConfigModes:
         mock_source_manager.get_source.assert_called_once_with("team")
 
         # Verify file was created
-        config_file = temp_dirs["dest"] / "react.json"
+        config_file = configs / "react.json"
         assert config_file.exists()
 
     async def test_fetch_config_source_not_found(self):
@@ -603,7 +616,9 @@ class TestCompleteWorkflow:
 
     @patch("skill_seekers.services.git_repo.GitConfigRepo")
     @patch("skill_seekers.services.source_manager.SourceManager")
-    async def test_add_fetch_remove_workflow(self, mock_sm_class, mock_git_repo_class, temp_dirs):
+    async def test_add_fetch_remove_workflow(
+        self, mock_sm_class, mock_git_repo_class, temp_dirs, monkeypatch
+    ):
         """Test complete workflow: add source → fetch config → remove source."""
         from skill_seekers.mcp.server import (
             add_config_source_tool,
@@ -649,14 +664,15 @@ class TestCompleteWorkflow:
         mock_repo.clone_or_pull.return_value = mock_repo_path
         mock_repo.get_config.return_value = react_config
         mock_git_repo_class.return_value = mock_repo
+        configs = use_configs_dir(monkeypatch, temp_dirs)
 
         fetch_result = await fetch_config_tool(
-            {"config_name": "react", "source": "team", "destination": str(temp_dirs["dest"])}
+            {"config_name": "react", "source": "team", "destination": "configs"}
         )
         assert "✅" in fetch_result[0].text
 
         # Verify config file created
-        assert (temp_dirs["dest"] / "react.json").exists()
+        assert (configs / "react.json").exists()
 
         # Step 3: List sources
         mock_sm.list_sources.return_value = [

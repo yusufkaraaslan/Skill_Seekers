@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Claude enhancement on current anthropic SDKs** (#480) — `enhance` no longer sends `temperature`, which `Messages.create()` stopped accepting in anthropic 1.0 and current Claude models reject outside the default. `ClaudeAdaptor.enhance` and `SkillEnhancer.enhance_skill_md` both passed `0.3`, so every API-mode Claude enhancement raised `TypeError` before any request and was reported as an empty or truncated response. Both call sites now leave the provider default in place; the OpenAI, Gemini and OpenAI-compatible paths keep their existing sampling settings.
 
+### Security
+- **`fetch_config` destination path escape (CWE-22)** (#496) — `fetch_config` checked `config_name` but wrote `{destination}/{config_name}.json` for any caller-supplied `destination`, including absolute paths, `..`, and symlinks, and created missing directories along the way. The destination directory and the output filename are now resolved and must stay inside the configs directory, in both MCP servers and all three fetch modes. The default destination remains `configs`. `install_skill` still writes the skill to its own output directory and fetches the config JSON into `configs/`.
+
 ## [3.11.0] - 2026-11-27
 
 OpenAI uploads now return a vector store ID for Responses API file search. Applications that passed the previous assistant ID to a thread or run should use the new ID with the Responses API. Existing OpenAI ZIP packages can be uploaded directly. [Migration example](https://github.com/yusufkaraaslan/Skill_Seekers/blob/v3.11.0/docs/integrations/OPENAI_INTEGRATION.md#step-5-ask-a-question-using-the-responses-api)
