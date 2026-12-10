@@ -494,9 +494,11 @@ class TestVideoTranscript(unittest.TestCase):
             "00:00:00.000 --> 00:00:02.000 align:start position:0%\n"
             " \n"
             "hello<00:00:00.539><c> world</c><00:00:01.000><c> again</c>\n\n"
-            "00:00:02.000 --> 00:00:03.000 align:start position:0%\n"
+            "00:00:02.000 --> 00:00:02.010 align:start position:0%\n"
             "hello world again\n"
-            " \n"
+            " \n\n"
+            "00:00:02.010 --> 00:00:04.000 align:start position:0%\n"
+            "hello world again\n"
             "bye<00:00:02.500><c> now</c>\n"
         )
         with tempfile.NamedTemporaryFile(
@@ -506,7 +508,10 @@ class TestVideoTranscript(unittest.TestCase):
             tmp_name = tmp.name
         try:
             segments = parse_vtt(tmp_name)
-            self.assertEqual([s.text for s in segments], ["hello world again", "hello world again"])
+            self.assertEqual(
+                [s.text for s in segments],
+                ["hello world again", "hello world again", "hello world again bye now"],
+            )
             self.assertAlmostEqual(segments[1].start, 2.0)
         finally:
             os.unlink(tmp_name)
