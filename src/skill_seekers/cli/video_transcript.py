@@ -278,9 +278,9 @@ def parse_vtt(path: str) -> list[TranscriptSegment]:
                 in_cue = False
 
         elif in_cue:
-            # Skip cue identifiers (numeric lines before timestamps)
-            if not line.isdigit():
-                current_text_lines.append(line)
+            # Cue identifiers precede the timing line and only appear after a blank
+            # line (in_cue is False then), so any line here is cue text, even "2026".
+            current_text_lines.append(line)
 
     # Handle last cue
     if in_cue and current_text_lines:
