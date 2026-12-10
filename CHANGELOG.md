@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Allow inline video with an explicitly selected MiniMax-M4 on the OpenAI-compatible and Anthropic-compatible APIs.
+- **Claude enhancement on current anthropic SDKs** (#480) — `enhance` no longer sends `temperature`, which `Messages.create()` stopped accepting in anthropic 1.0 and current Claude models reject outside the default. `ClaudeAdaptor.enhance` and `SkillEnhancer.enhance_skill_md` both passed `0.3`, so every API-mode Claude enhancement raised `TypeError` before any request and was reported as an empty or truncated response. Both call sites now leave the provider default in place; the OpenAI, Gemini and OpenAI-compatible paths keep their existing sampling settings.
 
 ## [3.11.0] - 2026-11-27
 

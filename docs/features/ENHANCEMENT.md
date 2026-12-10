@@ -2,7 +2,7 @@
 
 Two scripts are available to dramatically improve your SKILL.md file:
 1. **`enhance_skill_local.py`** - Uses Claude Code Max (no API key, **recommended**)
-2. **`enhance_skill.py`** - Uses Anthropic API (~$0.15-$0.30 per skill)
+2. **`enhance_skill.py`** - Uses Anthropic API (~$0.14-$0.24 per skill)
 
 Both analyze reference documentation and extract the best examples and guidance.
 
@@ -128,8 +128,8 @@ bool success = SteamInventory()->GetAllItems( &resultHandle );
 
 - **Input**: ~50,000-100,000 tokens (reference docs)
 - **Output**: ~4,000 tokens (enhanced SKILL.md)
-- **Model**: claude-sonnet-4-20250514
-- **Estimated cost**: $0.15-$0.30 per skill
+- **Model**: claude-sonnet-5-5
+- **Estimated cost**: $0.14-$0.24 per skill at [standard API rates](https://platform.claude.com/docs/en/about-claude/pricing)
 
 ## Troubleshooting
 
@@ -193,7 +193,7 @@ The LOCAL enhancement successfully:
 
 **API Enhancement (`enhance_skill.py`):**
 - Requires Anthropic API key (paid)
-- Cost: ~$0.15-$0.30 per skill
+- Cost: ~$0.14-$0.24 per skill
 - Limited to ~100K tokens of reference input
 
 **Both:**
