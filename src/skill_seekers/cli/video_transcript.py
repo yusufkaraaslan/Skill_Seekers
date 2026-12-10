@@ -261,7 +261,9 @@ def parse_vtt(path: str) -> list[TranscriptSegment]:
             in_cue = True
 
         elif line == "":
-            if in_cue and current_text_lines:
+            # A truly empty line ends the cue even with no text yet; a whitespace-only
+            # line (YouTube auto-captions start cues with " ") only ends one with text.
+            if in_cue and (current_text_lines or not lines[i - 1].rstrip("\r")):
                 text = " ".join(current_text_lines).strip()
                 text = re.sub(r"<[^>]+>", "", text)
                 if text:
@@ -278,8 +280,9 @@ def parse_vtt(path: str) -> list[TranscriptSegment]:
                 in_cue = False
 
         elif in_cue:
-            # Cue identifiers precede the timing line and only appear after a blank
-            # line (in_cue is False then), so any line here is cue text, even "2026".
+            # Identifiers are recognised by position: they follow a blank line and
+            # precede a timing line, so they arrive while in_cue is False. Any line
+            # here is cue text, even "2026".
             current_text_lines.append(line)
 
     # Handle last cue
