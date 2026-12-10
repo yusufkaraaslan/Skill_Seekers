@@ -470,6 +470,47 @@ class TestVideoTranscript(unittest.TestCase):
         finally:
             os.unlink(tmp_name)
 
+    def test_parse_vtt_empty_cue_then_numeric_identifier(self):
+        from skill_seekers.cli.video_transcript import parse_vtt
+
+        content = (
+            "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\n\n2\n00:00:01.000 --> 00:00:02.000\nhi\n"
+        )
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".vtt", delete=False, encoding="utf-8"
+        ) as tmp:
+            tmp.write(content)
+            tmp_name = tmp.name
+        try:
+            self.assertEqual([s.text for s in parse_vtt(tmp_name)], ["hi"])
+        finally:
+            os.unlink(tmp_name)
+
+    def test_parse_vtt_youtube_auto_caption(self):
+        from skill_seekers.cli.video_transcript import parse_vtt
+
+        content = (
+            "WEBVTT\nKind: captions\nLanguage: en\n\n"
+            "00:00:00.000 --> 00:00:02.000 align:start position:0%\n"
+            " \n"
+            "hello<00:00:00.539><c> world</c><00:00:01.000><c> again</c>\n\n"
+            "00:00:02.000 --> 00:00:03.000 align:start position:0%\n"
+            "hello world again\n"
+            " \n"
+            "bye<00:00:02.500><c> now</c>\n"
+        )
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".vtt", delete=False, encoding="utf-8"
+        ) as tmp:
+            tmp.write(content)
+            tmp_name = tmp.name
+        try:
+            segments = parse_vtt(tmp_name)
+            self.assertEqual([s.text for s in segments], ["hello world again", "hello world again"])
+            self.assertAlmostEqual(segments[1].start, 2.0)
+        finally:
+            os.unlink(tmp_name)
+
     def test_parse_srt_with_html_tags(self):
         from skill_seekers.cli.video_transcript import parse_srt
 
