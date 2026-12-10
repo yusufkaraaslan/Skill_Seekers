@@ -315,13 +315,13 @@ def test_m3_thinking_is_carried_under_anthropic_protocol(monkeypatch):
     }
 
 
-def test_video_rejected_under_anthropic_protocol_with_clear_reason(monkeypatch, tmp_path, caplog):
+def test_default_m3_video_rejected_under_anthropic_protocol(monkeypatch, tmp_path, caplog):
     client = _mock_minimax_client(monkeypatch, "anthropic")
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"video")
     with caplog.at_level("WARNING"):
         assert client.call_with_video("x", clip) is None
-    assert "OpenAI-compatible protocol" in caplog.text
+    assert "MiniMax-M3 over anthropic" in caplog.text
     client.client.messages.create.assert_not_called()
 
 

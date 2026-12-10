@@ -330,6 +330,34 @@ def test_images_keep_media_default_and_overrides(
         ]
 
 
+@pytest.mark.parametrize("protocol", ["openai", "anthropic"])
+def test_explicit_m4_inline_video(requests_sent, monkeypatch, tmp_path, protocol):
+    monkeypatch.setenv("MINIMAX_API_PROTOCOL", protocol)
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"video")
+    client = AgentClient(
+        mode="api", provider="minimax", api_key="unit-test-key", model="MiniMax-M4"
+    )
+
+    assert client.call_with_video("Read clip", video) == "Enhanced instructions"
+    _, body = requests_sent.pop()
+    assert body["model"] == "MiniMax-M4"
+    text = {"type": "text", "text": "Read clip"}
+    if protocol == "openai":
+        assert body["messages"][0]["content"] == [
+            text,
+            {"type": "video_url", "video_url": {"url": "data:video/mp4;base64,dmlkZW8="}},
+        ]
+    else:
+        assert body["messages"][0]["content"] == [
+            {
+                "type": "video",
+                "source": {"type": "base64", "media_type": "video/mp4", "data": "dmlkZW8="},
+            },
+            text,
+        ]
+
+
 def test_video_keeps_m3_default(requests_sent, tmp_path):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"video")

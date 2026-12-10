@@ -116,7 +116,7 @@ DEFAULT_MODELS = {
 #   NOT on provider name, so an OpenAI/Anthropic-compatible provider needs no new
 #   _call_api branch. Providers may declare "protocol_env" for a runtime override.
 # "supports_images"/"supports_video" gate multimodal calls; "video_models" and
-#   "video_max_bytes" narrow video to specific models / a size cap;
+#   "video_max_bytes" narrow video by protocol, model and size;
 #   "thinking_modes" + "thinking_env" describe a reasoning knob carried in the
 #   OpenAI-protocol body. "endpoints"/"region_env" describe a region→protocol→URL
 #   map for providers with regional base URLs. All of these are read generically —
@@ -650,7 +650,7 @@ class AgentClient:
         temperature: float | None = None,
         thinking: str | None = None,
     ) -> str | None:
-        """Call a video-capable provider with a local clip (OpenAI ``video_url`` part).
+        """Call a video-capable provider with a local clip.
 
         Every gate is registry-driven (``supports_video``, ``video_models``,
         ``video_max_bytes``) and fails before any bytes are read or sent.
@@ -661,22 +661,16 @@ class AgentClient:
         if not provider_supports_video(self.provider):
             logger.warning("Provider %r does not support video requests", self.provider)
             return None
-        if self.api_protocol != "openai":
-            logger.warning(
-                "Video requests need the OpenAI-compatible protocol; %s is %r",
-                self.provider,
-                self.api_protocol,
-            )
-            return None
         meta = PROVIDER_META.get(self.provider, {})
         model = self.model or self.get_model(self.provider, default=meta.get("media_default_model"))
-        video_models = meta.get("video_models")
-        if video_models and model.lower() not in {m.lower() for m in video_models}:
+        video_models = meta.get("video_models", {}).get(self.api_protocol, ())
+        if model.lower() not in {m.lower() for m in video_models}:
             logger.warning(
-                "%s video requests require one of %s (model is %r)",
+                "%s does not support inline video for %s over %s (supported models: %s)",
                 self.provider,
-                ", ".join(video_models),
                 model,
+                self.api_protocol,
+                ", ".join(video_models) or "none",
             )
             return None
 
@@ -829,9 +823,6 @@ class AgentClient:
                 PROVIDER_META.get(self.provider, {}).get("protocol_env", "the protocol"),
             )
             thinking_mode = None
-        if video is not None and self.api_protocol != "openai":
-            logger.warning("Video input is only carried by the OpenAI protocol; not sending")
-            return None
 
         try:
             if self.api_protocol == "anthropic":
@@ -848,15 +839,16 @@ class AgentClient:
                     else:
                         kwargs["temperature"] = temperature
                 anthropic_content: str | list[dict[str, Any]] = prompt
-                if image:
-                    media_type, image_data = image
+                media = video or image
+                if media:
+                    media_type, media_data = media
                     anthropic_content = [
                         {
-                            "type": "image",
+                            "type": "video" if video else "image",
                             "source": {
                                 "type": "base64",
                                 "media_type": media_type,
-                                "data": image_data,
+                                "data": media_data,
                             },
                         },
                         {"type": "text", "text": prompt},
