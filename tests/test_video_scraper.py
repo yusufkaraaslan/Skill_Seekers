@@ -447,6 +447,29 @@ class TestVideoTranscript(unittest.TestCase):
         finally:
             os.unlink(tmp_name)
 
+    def test_parse_vtt_numeric_cue_text_and_identifiers(self):
+        """A numeric line after a timing line is cue text; identifiers are not."""
+        from skill_seekers.cli.video_transcript import parse_vtt
+
+        content = (
+            "WEBVTT\n\n"
+            "1\n00:00:00.000 --> 00:00:01.000\n2026\n\n"
+            "intro\n00:00:01.000 --> 00:00:02.000\nNext\n\n"
+            "3\n00:00:02.000 --> 00:00:03.000\nYear\n2027\n\n"
+            "4\n00:00:03.000 --> 00:00:04.000\n42"
+        )
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".vtt", delete=False, encoding="utf-8"
+        ) as tmp:
+            tmp.write(content)
+            tmp_name = tmp.name
+        try:
+            segments = parse_vtt(tmp_name)
+            self.assertEqual([s.text for s in segments], ["2026", "Next", "Year 2027", "42"])
+            self.assertAlmostEqual(segments[3].start, 3.0)
+        finally:
+            os.unlink(tmp_name)
+
     def test_parse_srt_with_html_tags(self):
         from skill_seekers.cli.video_transcript import parse_srt
 
