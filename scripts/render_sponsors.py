@@ -169,7 +169,7 @@ def render_sponsors_md(data: dict) -> str:
     lines = [
         "# Sponsors",
         "",
-        "Skill Seekers is maintained in the open. These sponsors keep it that way.",
+        "Thank you to everyone who has sponsored Skill Seekers.",
         "",
         f"Interested? See **[SPONSORSHIP.md]({data['policy']})** for tiers and rules, "
         f"or sponsor directly at [GitHub Sponsors]({data['sponsors_url']}).",
@@ -178,12 +178,14 @@ def render_sponsors_md(data: dict) -> str:
         "> Sponsorship buys placement, not endorsement - see the rules in SPONSORSHIP.md.",
         "",
     ]
-    any_listed = False
+    supporters = data.get("supporters", [])
+    if not supporters and not any(data.get(tier) for tier in TIERS):
+        return "\n".join([*lines, "_No active sponsors are listed._", ""])
+
     for tier in TIERS:
         entries = data.get(tier, [])
         if not entries:
             continue
-        any_listed = True
         lines += [f"## {TIER_LABEL[tier]}", ""]
         for e in entries:
             detail = e.get("note") or (f"since {e['since']}" if e.get("since") else "")
@@ -191,17 +193,13 @@ def render_sponsors_md(data: dict) -> str:
             lines.append(f"- [{e['name']}]({e['url']}){suffix}")
         lines.append("")
 
-    supporters = data.get("supporters", [])
     lines += ["## Supporters", ""]
     if supporters:
-        any_listed = True
         lines += [f"- {s}" for s in supporters]
     else:
         lines.append(f"_No supporters yet - [be the first]({data['sponsors_url']})._")
     lines.append("")
 
-    if not any_listed:
-        lines.insert(6, "_No sponsors yet._\n")
     return "\n".join(lines)
 
 

@@ -304,7 +304,7 @@ class TestGetModel:
     @patch.dict(os.environ, {}, clear=True)
     def test_unknown_provider_falls_back_to_anthropic_default(self):
         model = AgentClient.get_model("unknown-provider")
-        assert model == "claude-sonnet-4-20250514"
+        assert model == DEFAULT_MODELS["anthropic"]
 
     @patch.dict(os.environ, {"OPENAI_MODEL": "gpt-5"}, clear=True)
     def test_openai_model_env_var(self):
@@ -559,6 +559,32 @@ class TestSkillMdEnhancementBudget:
         }
         assert enhancer.enhance_skill_md(references, None) == "enhanced"
         assert mock_client.call.call_args.kwargs["max_tokens"] == 16384
+
+    def test_enhance_skill_does_not_send_temperature(self, monkeypatch, tmp_path):
+        """anthropic >= 1.0 has no `temperature` on Messages.create (#480).
+
+        SkillEnhancer pinned 0.3, so every API-mode SKILL.md enhancement
+        raised TypeError inside the SDK and surfaced as an empty response.
+        """
+        from skill_seekers.cli import enhance_skill
+
+        mock_client = MagicMock()
+        mock_client.client = MagicMock()
+        mock_client.call.return_value = "enhanced"
+        monkeypatch.setattr(enhance_skill, "AgentClient", MagicMock(return_value=mock_client))
+
+        enhancer = enhance_skill.SkillEnhancer(tmp_path, api_key="sk-ant-x")
+        references = {
+            "api.md": {
+                "source": "web",
+                "path": str(tmp_path / "references" / "api.md"),
+                "confidence": "high",
+                "size": 9,
+                "content": "# API doc",
+            }
+        }
+        assert enhancer.enhance_skill_md(references, None) == "enhanced"
+        assert "temperature" not in mock_client.call.call_args.kwargs
 
     def test_adaptor_enhance_requests_16384(self, monkeypatch, tmp_path):
         from skill_seekers.cli import agent_client as agent_client_module
@@ -870,15 +896,16 @@ class TestAgentClientOverrides:
         assert client.call("hi") == "out"
         assert client.client.messages.create.call_args.kwargs["model"] == "my-model"
 
-    def test_system_and_temperature_anthropic(self, monkeypatch):
-        client = self._client(monkeypatch, provider="anthropic")
-        msg = client.client.messages.create.return_value
-        msg.stop_reason = "end_turn"
-        msg.content = [type("B", (), {"text": "out"})()]
-        client.call("hi", system="be terse", temperature=0.3)
-        kwargs = client.client.messages.create.call_args.kwargs
-        assert kwargs["system"] == "be terse"
-        assert kwargs["temperature"] == 0.3
+    def test_native_anthropic_omits_temperature(self, anthropic_messages_endpoint):
+        base_url, requests = anthropic_messages_endpoint
+        client = AgentClient(
+            mode="api", api_key="sk-ant-test", provider="anthropic", base_url=base_url
+        )
+        assert client.call("hi", system="be terse", temperature=0.3, timeout=5) == "ok"
+        ((path, body),) = requests
+        assert path == "/v1/messages"
+        assert body["system"] == "be terse"
+        assert "temperature" not in body
 
     def test_system_and_temperature_openai(self, monkeypatch):
         client = self._client(monkeypatch, provider="openai")

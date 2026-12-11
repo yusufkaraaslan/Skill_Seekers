@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Claude enhancement on current anthropic SDKs** (#480) — `enhance` no longer sends `temperature`, which `Messages.create()` stopped accepting in anthropic 1.0 and current Claude models reject outside the default. `ClaudeAdaptor.enhance` and `SkillEnhancer.enhance_skill_md` both passed `0.3`, so every API-mode Claude enhancement raised `TypeError` before any request and was reported as an empty or truncated response. Both call sites now leave the provider default in place; the OpenAI, Gemini and OpenAI-compatible paths keep their existing sampling settings.
+
 ### Security
 
 - Gemini uploads no longer extract package entries outside the temporary directory, or links and special files, before uploading to the Files API (#508)
