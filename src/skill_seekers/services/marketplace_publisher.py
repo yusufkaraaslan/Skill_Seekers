@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from skill_seekers.services.frontmatter import split_frontmatter
 from skill_seekers.services.marketplace_manager import MarketplaceManager
 
 logger = logging.getLogger(__name__)
@@ -226,16 +227,12 @@ class MarketplacePublisher:
 
     def _read_frontmatter(self, skill_md_path: Path) -> dict:
         """Parse YAML frontmatter from SKILL.md."""
-        content = skill_md_path.read_text(encoding="utf-8")
-        if not content.startswith("---"):
-            return {}
-
-        parts = content.split("---", 2)
-        if len(parts) < 3:
+        parts = split_frontmatter(skill_md_path.read_text(encoding="utf-8"))
+        if not parts:
             return {}
 
         try:
-            return yaml.safe_load(parts[1]) or {}
+            return yaml.safe_load(parts[0]) or {}
         except yaml.YAMLError:
             return {}
 

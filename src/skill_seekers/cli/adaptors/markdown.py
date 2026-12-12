@@ -240,23 +240,9 @@ Browse the reference files for detailed information on each topic. All files are
         Returns:
             Combined markdown content
         """
-        skill_md = skill_dir / "SKILL.md"
         refs_dir = skill_dir / "references"
 
-        combined_parts = []
-
-        # Add main content
-        if skill_md.exists():
-            content = skill_md.read_text(encoding="utf-8")
-            # Strip YAML frontmatter if present
-            if content.startswith("---"):
-                parts = content.split("---", 2)
-                if len(parts) >= 3:
-                    content = parts[2].strip()
-            combined_parts.append(content)
-
-        # Add separator
-        combined_parts.append("\n\n---\n\n")
+        combined_parts = [self._read_existing_content(skill_dir), "\n\n---\n\n"]
 
         # Add all reference files
         if refs_dir.exists():

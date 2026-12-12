@@ -165,6 +165,18 @@ class TestMarkdownAdaptor(unittest.TestCase):
                 # Should have separators
                 self.assertIn("---", doc_content)
 
+    def test_package_keeps_inline_dashes_in_frontmatter_out_of_documentation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = Path(tmp) / "demo"
+            skill.mkdir()
+            header = "---\nname: demo\ndescription: left---right\nversion: 2.0.0\n---\n"
+            body = "# Demo\n\n---\n\nMore text"
+            (skill / "SKILL.md").write_text(header + body, encoding="utf-8")
+
+            with zipfile.ZipFile(self.adaptor.package(skill, Path(tmp))) as archive:
+                self.assertEqual(archive.read("README.md").decode(), header + body)
+                self.assertTrue(archive.read("DOCUMENTATION.md").decode().startswith(body))
+
     def test_package_metadata(self):
         """Test that metadata.json is correct"""
         with tempfile.TemporaryDirectory() as temp_dir:

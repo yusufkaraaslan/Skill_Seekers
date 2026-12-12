@@ -19,6 +19,8 @@ import re
 import shutil
 from pathlib import Path
 
+from skill_seekers.services.frontmatter import split_frontmatter
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -646,15 +648,10 @@ This skill synthesizes knowledge from multiple sources:
         (e.g., 'primetween-github-0-kyrylokuzyk-primetween'). This replaces
         the name and description with the canonical values from the config.
         """
-        if not content.startswith("---"):
+        parts = split_frontmatter(content)
+        if not parts:
             return content
-
-        end = content.find("---", 3)
-        if end == -1:
-            return content
-
-        frontmatter = content[3:end]
-        body = content[end + 3 :]
+        frontmatter, body = parts
 
         canonical_name = self.name.lower().replace("_", "-").replace(" ", "-")[:64]
         frontmatter = re.sub(

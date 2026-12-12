@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from skill_seekers.cli.arguments.common import DEFAULT_CHUNK_TOKENS, DEFAULT_CHUNK_OVERLAP_TOKENS
+from skill_seekers.services.frontmatter import split_frontmatter
 
 
 def save_skill_md_atomic(skill_md_path: Path, content: str, *, log_prefix: str = "  ") -> None:
@@ -329,19 +330,9 @@ class SkillAdaptor(ABC):
         Returns:
             SKILL.md content without YAML frontmatter
         """
-        skill_md_path = skill_dir / "SKILL.md"
-        if not skill_md_path.exists():
-            return ""
-
-        content = skill_md_path.read_text(encoding="utf-8")
-
-        # Strip YAML frontmatter if present
-        if content.startswith("---"):
-            parts = content.split("---", 2)
-            if len(parts) >= 3:
-                return parts[2].strip()
-
-        return content
+        content = self._read_skill_md(skill_dir)
+        parts = split_frontmatter(content)
+        return parts[1].strip() if parts else content
 
     def _extract_quick_reference(self, skill_dir: Path) -> str:
         """
@@ -391,17 +382,15 @@ class SkillAdaptor(ABC):
         Returns:
             Dict of key-value pairs from the frontmatter block.
         """
-        content = self._read_skill_md(skill_dir)
-        if content.startswith("---"):
-            parts = content.split("---", 2)
-            if len(parts) >= 3:
-                frontmatter: dict[str, str] = {}
-                for line in parts[1].strip().splitlines():
-                    if ":" in line:
-                        key, _, value = line.partition(":")
-                        frontmatter[key.strip()] = value.strip()
-                return frontmatter
-        return {}
+        parts = split_frontmatter(self._read_skill_md(skill_dir))
+        if not parts:
+            return {}
+        frontmatter: dict[str, str] = {}
+        for line in parts[0].strip().splitlines():
+            if ":" in line:
+                key, _, value = line.partition(":")
+                frontmatter[key.strip()] = value.strip()
+        return frontmatter
 
     def _build_skill_metadata(self, skill_dir: Path) -> SkillMetadata:
         """Build SkillMetadata from SKILL.md frontmatter.
