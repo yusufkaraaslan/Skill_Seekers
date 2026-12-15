@@ -1,4 +1,4 @@
-// ── Seeker HUD · domain model + static metadata ─────────────────────────────
+// ── Workspace · domain model + static metadata ─────────────────────────────
 // Dynamic data (skills, jobs, projects, marketplaces, …) is fetched from the
 // Skill Seekers backend (see lib/api.ts + lib/store.tsx). This module keeps
 // the shared types and static lookup tables only.
@@ -96,6 +96,7 @@ export interface Skill {
   version: string;
   sizeKb: number;
   updatedAt: string;
+  modifiedAt?: number;
   quality: number;             // 0–100 heuristic score
   tags: string[];
   files?: SkillFile[];
@@ -115,26 +116,26 @@ export type SourceType =
   | 'docx' | 'epub' | 'pptx' | 'asciidoc' | 'html'
   | 'rss' | 'manpage' | 'confluence' | 'notion' | 'config';
 
-export const SOURCE_META: Record<SourceType, { label: string; icon: string }> = {
-  docs:       { label: 'Docs site',   icon: '◎' },
-  github:     { label: 'GitHub repo', icon: '◈' },
-  local:      { label: 'Local code',  icon: '▣' },
-  pdf:        { label: 'PDF',         icon: '▤' },
-  video:      { label: 'Video',       icon: '▶' },
-  notebook:   { label: 'Notebook',    icon: '◫' },
-  wiki:       { label: 'Wiki',        icon: '❖' },
-  openapi:    { label: 'OpenAPI',     icon: '⇄' },
-  chat:       { label: 'Chat export', icon: '✦' },
-  docx:       { label: 'Word',        icon: '▥' },
-  epub:       { label: 'EPUB',        icon: '▦' },
-  pptx:       { label: 'PowerPoint',  icon: '◧' },
-  asciidoc:   { label: 'AsciiDoc',    icon: '◨' },
-  html:       { label: 'HTML files',  icon: '◩' },
-  rss:        { label: 'RSS / Atom',  icon: '≋' },
-  manpage:    { label: 'Man page',    icon: '§' },
-  confluence: { label: 'Confluence',  icon: '❖' },
-  notion:     { label: 'Notion',      icon: '◪' },
-  config:     { label: 'Config JSON', icon: '⚙' },
+export const SOURCE_META: Record<SourceType, { label: string }> = {
+  docs:       { label: 'Docs site' },
+  github:     { label: 'GitHub repo' },
+  local:      { label: 'Local code' },
+  pdf:        { label: 'PDF' },
+  video:      { label: 'Video' },
+  notebook:   { label: 'Notebook' },
+  wiki:       { label: 'Wiki' },
+  openapi:    { label: 'OpenAPI' },
+  chat:       { label: 'Chat export' },
+  docx:       { label: 'Word' },
+  epub:       { label: 'EPUB' },
+  pptx:       { label: 'PowerPoint' },
+  asciidoc:   { label: 'AsciiDoc' },
+  html:       { label: 'HTML files' },
+  rss:        { label: 'RSS / Atom' },
+  manpage:    { label: 'Man page' },
+  confluence: { label: 'Confluence' },
+  notion:     { label: 'Notion' },
+  config:     { label: 'Config JSON' },
 };
 
 // ── Projects ────────────────────────────────────────────────────────────────
@@ -172,6 +173,24 @@ export interface Job {
   error?: string;
   artifacts?: string[];
   downloadableArtifacts?: number[];
+  meta?: { skillId?: string; preview?: boolean };
+}
+
+export const isActiveJob = (job: Job) => ['queued', 'running', 'cancelling'].includes(job.status);
+
+export const skillPath = (id: string, action?: 'view' | 'edit' | 'export' | 'installs' | 'enhance') =>
+  '/skills/' + encodeURIComponent(id) + (action ? '?action=' + action : '');
+
+export function jobLabel(job: Job, skills: Skill[]) {
+  // Older jobs sometimes used the filesystem ID in place of a skill name.
+  const id = job.label.split(' ')[0];
+  const skill = id.startsWith('sk-') && skills.find(s => s.id === id);
+  return skill ? skill.name + job.label.slice(id.length) : job.label;
+}
+
+export function jobSkill(job: Job, skills: Skill[]) {
+  if (job.meta?.preview) return;
+  return skills.find(s => s.id === job.meta?.skillId || (s.dir && job.artifacts?.includes(s.dir)));
 }
 
 // ── Activity feed ───────────────────────────────────────────────────────────
@@ -195,16 +214,35 @@ export const EXPORT_TARGETS = [
   { id: 'pinecone',   label: 'Pinecone Markdown',       group: 'rag' },
   { id: 'chroma',     label: 'ChromaDB',                group: 'vector' },
   { id: 'qdrant',     label: 'Qdrant',                  group: 'vector' },
+  { id: 'markdown',   label: 'Markdown',                group: 'skill' },
+  { id: 'haystack',   label: 'Haystack',                group: 'rag' },
+  { id: 'weaviate',   label: 'Weaviate',                group: 'vector' },
+  { id: 'faiss',      label: 'FAISS',                   group: 'vector' },
+  { id: 'minimax',    label: 'MiniMax',                 group: 'skill' },
+  { id: 'opencode',   label: 'OpenCode',                group: 'skill' },
+  { id: 'deepseek',   label: 'DeepSeek',                group: 'skill' },
+  { id: 'qwen',       label: 'Qwen',                    group: 'skill' },
+  { id: 'openrouter', label: 'OpenRouter',              group: 'skill' },
+  { id: 'requesty',   label: 'Requesty',                group: 'skill' },
+  { id: 'together',   label: 'Together AI',             group: 'skill' },
+  { id: 'fireworks',  label: 'Fireworks AI',            group: 'skill' },
+  { id: 'ibm-bob',    label: 'IBM Bob',                 group: 'skill' },
+  { id: 'atlas',      label: 'Atlas',                   group: 'skill' },
 ] as const;
+
+export const targetLabel = (id: string) => EXPORT_TARGETS.find(t => t.id === id)?.label ?? id;
 
 export const fmtSize = (kb: number) =>
   kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+
+export const newestSkillFirst = (a: Skill, b: Skill) =>
+  a.modifiedAt && b.modifiedAt ? b.modifiedAt - a.modifiedAt : b.updatedAt.localeCompare(a.updatedAt);
 
 // Client-side paging page sizes, shared by every paginated list in the HUD.
 export const PAGE_SIZES = [25, 50, 100] as const;
 
 export const qualityColor = (q: number) =>
-  q >= 85 ? '187 92% 50%' : q >= 70 ? '45 93% 55%' : '0 72% 55%';
+  q >= 85 ? '165 63% 61%' : q >= 70 ? '187 70% 65%' : '37 95% 68%';
 
 // One predicate for both the top-bar search and the Skills grid filter.
 export function matchesSkillQuery(s: Skill, query: string): boolean {
@@ -257,6 +295,7 @@ export interface ConfigSource {
   configs: number;
   lastFetch: string;
   autoSync: boolean;
+  connected?: boolean;
 }
 
 export interface ConfigEntry {

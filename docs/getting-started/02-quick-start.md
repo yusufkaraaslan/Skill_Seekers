@@ -1,24 +1,41 @@
 # Quick Start Guide
 
-> **Skill Seekers v3.9.0**  
-> **Create your first skill in 3 commands**
+For the commands in this checkout, run `pip install -e .` at the repository root. The published package can lag development.
+
+## Open the developer workspace
+
+Install the release with `python -m pip install "skill-seekers[ui]"` and run `skill-seekers ui` from your project. For the new interface on this branch, complete the [source build](../guides/WEB_UI.md#launch-the-workspace) first. Start in **Overview**, enter a source, then choose **Continue**. Select **Preview only** to review a build before creating files.
+
+## Start with one question
+
+```bash
+skill-seekers context ./docs/features "How can I set the PDF chunk size?" --limit 1
+```
+
+This reads local Markdown and returns the matching section with a citation. It needs no saved index or AI. For repeated tasks, run the following from your target project and invoke `$project-guides` in Codex.
+
+```bash
+skill-seekers create ./docs --name project-guides --enhance-level 0 --index --install-to codex
+```
+
+The skill stays in `output/project-guides/` and a copy goes into `.agents/skills/project-guides/`. Omit `--install-to codex` to review first. See [lookup and indexing](../features/SKILL_SEARCH_INDEX.md) for options.
 
 ---
 
-## The 3 Commands
+## Package a web guide for Claude
 
 ```bash
 # 1. Install Skill Seekers
 pip install skill-seekers
 
-# 2. Create a skill from any source
-skill-seekers create https://docs.django.com/
+# 2. Create a small sample from the documentation
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. Package it for your AI platform
 skill-seekers package output/django --target claude
 ```
 
-**That's it!** You now have `output/django-claude.zip` ready to upload.
+Review `output/django/SKILL.md` and the packaged skill in `output/django.zip`.
 
 ---
 
@@ -28,7 +45,7 @@ The `create` command auto-detects your source:
 
 | Source Type | Example Command |
 |-------------|-----------------|
-| **Documentation** | `skill-seekers create https://docs.react.dev/` |
+| **Documentation** | `skill-seekers create https://react.dev/` |
 | **GitHub Repo** | `skill-seekers create facebook/react` |
 | **Local Code** | `skill-seekers create ./my-project` |
 | **PDF File** | `skill-seekers create manual.pdf` |
@@ -62,7 +79,7 @@ skill-seekers create https://react.dev/
 skill-seekers package output/react --target claude
 
 # Django documentation  
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 skill-seekers package output/django --target claude
 ```
 
@@ -164,34 +181,34 @@ skill-seekers create facebook/react --description "React source code analysis"
 ### Dry Run (Preview)
 
 ```bash
-skill-seekers create https://docs.react.dev/ --dry-run
+skill-seekers create https://react.dev/ --dry-run
 ```
 
 ### Skip Enhancement (Faster)
 
 ```bash
-skill-seekers create https://docs.react.dev/ --enhance-level 0
+skill-seekers create https://react.dev/ --enhance-level 0
 ```
 
-### Use a Preset
+### Choose the scope of local analysis
 
 ```bash
-# Quick analysis (1-2 min)
-skill-seekers create ./my-project --preset quick
+# Map source files and collect guides
+skill-seekers create ./my-project --preset quick --enhance-level 0
 
-# Comprehensive analysis (20-60 min)
-skill-seekers create ./my-project --preset comprehensive
+# Include API details, test examples and how-to guides
+skill-seekers create ./my-project --preset comprehensive --enhance-level 0
 ```
 
 ---
 
 ## Package for Different Platforms
 
-### Claude AI (Default)
+### Claude AI
 
 ```bash
-skill-seekers package output/my-skill/
-# Creates: output/my-skill-claude.zip
+skill-seekers package output/my-skill/ --target claude
+# Creates output/my-skill.zip
 ```
 
 ### Google Gemini
@@ -212,7 +229,7 @@ skill-seekers package output/my-skill/ --target openai
 
 ```bash
 skill-seekers package output/my-skill/ --target langchain
-# Creates: output/my-skill-langchain/ directory
+# Creates: output/my-skill-langchain.json
 ```
 
 ### Multiple Platforms
@@ -231,7 +248,7 @@ done
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
-skill-seekers upload output/my-skill-claude.zip --target claude
+skill-seekers upload output/my-skill.zip --target claude
 ```
 
 ### Upload to Gemini
@@ -273,13 +290,12 @@ After running `create`, you'll have:
 output/
 ├── django/                    # The skill
 │   ├── SKILL.md              # Main skill file
-│   ├── references/           # Organized documentation
-│   │   ├── index.md
-│   │   ├── getting_started.md
-│   │   └── api_reference.md
-│   └── .skill-seekers/       # Metadata
+│   └── references/           # Organized documentation
+│       ├── index.md
+│       ├── getting_started.md
+│       └── api_reference.md
 │
-└── django-claude.zip         # Packaged skill (after package)
+└── django.zip                # Packaged skill (after package)
 ```
 
 ---
@@ -307,17 +323,16 @@ output/
 skill-seekers create https://docs.example.com/ --dry-run
 ```
 
-### Use Presets for Faster Results
+### Start with a small web sample
 
 ```bash
-# Quick mode for testing
-skill-seekers create https://docs.react.dev/ --preset quick
+skill-seekers create https://react.dev/ --max-pages 5 --enhance-level 0
 ```
 
 ### Skip Enhancement for Speed
 
 ```bash
-skill-seekers create https://docs.react.dev/ --enhance-level 0
+skill-seekers create https://react.dev/ --enhance-level 0
 skill-seekers enhance output/react/  # Enhance later
 ```
 
@@ -364,7 +379,7 @@ pip install --force-reinstall skill-seekers
 
 ```bash
 # Use async mode
-skill-seekers create https://docs.react.dev/ --async --workers 5
+skill-seekers create https://react.dev/ --async --workers 5
 ```
 
 ### Out of memory

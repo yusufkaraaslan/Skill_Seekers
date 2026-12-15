@@ -18,13 +18,13 @@ const CATEGORIES = Object.keys(MCP_CATEGORY_COLOR) as McpTool['category'][];
 const LEVEL_META: Record<DoctorCheck['level'], { mark: string; color: string }> = {
   ok: { mark: '✓', color: '152 60% 50%' },
   warning: { mark: '!', color: '45 93% 55%' },
-  error: { mark: '✗', color: '0 72% 55%' },
+  error: { mark: '✗', color: '354 91% 72%' },
 };
 
 const DOCTOR_PILL_META: Record<'ok' | 'warning' | 'error', { color: string; label: string }> = {
   ok: { color: '152 60% 45%', label: 'all clear' },
   warning: { color: '45 93% 55%', label: 'warnings' },
-  error: { color: '0 72% 55%', label: 'errors found' },
+  error: { color: '354 91% 72%', label: 'errors found' },
 };
 
 // mcp-stdio/http rows fold in the live `api.mcpStatus()` probe; embedding has
@@ -33,9 +33,9 @@ const SERVER_STATE_META: Record<string, { color: string; label: string }> = {
   running: { color: '152 60% 50%', label: 'running' },
   live: { color: '152 60% 50%', label: 'live' },
   installed: { color: '152 60% 50%', label: 'installed' },
-  stopped: { color: '217 12% 55%', label: 'stopped' },
-  missing: { color: '0 72% 55%', label: 'missing' },
-  unavailable: { color: '0 72% 55%', label: 'unavailable' },
+  stopped: { color: '217 12% 66%', label: 'stopped' },
+  missing: { color: '354 91% 72%', label: 'missing' },
+  unavailable: { color: '354 91% 72%', label: 'unavailable' },
 };
 
 async function copyText(label: string, text: string) {
@@ -124,16 +124,16 @@ export default function Environment() {
   ].join('\n');
 
   return (
-    <div className="space-y-5 animate-flicker">
+    <div className="space-y-5">
       <SectionHeader
         title="Doctor"
         sub={`${doctor.checks.length} check(s) · last run ${doctor.ranAt}`}
         right={
           <span
-            className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono-hud text-[10px] uppercase tracking-wider"
+            className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs"
             style={{ color: `hsl(${pillMeta.color})`, borderColor: `hsl(${pillMeta.color} / 0.35)`, background: `hsl(${pillMeta.color} / 0.08)` }}
           >
-            <span className="status-dot inline-block h-[5px] w-[5px] rounded-full" style={{ background: `hsl(${pillMeta.color})`, color: `hsl(${pillMeta.color})` }} />
+            <span className="inline-block h-[5px] w-[5px] rounded-full" style={{ background: `hsl(${pillMeta.color})`, color: `hsl(${pillMeta.color})` }} />
             {pillMeta.label}
           </span>
         }
@@ -144,24 +144,24 @@ export default function Environment() {
         <div className="col-span-12 lg:col-span-6 space-y-4">
           <Panel className="p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">diagnostic checks</span>
+              <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">diagnostic checks</span>
               <Button
                 size="sm"
                 variant="outline"
                 disabled={doctorPending}
                 onClick={runDoctor}
-                className="font-mono-hud text-[11px] uppercase tracking-wider"
+                className="text-xs"
               >
-                <Stethoscope className="mr-1.5 h-3.5 w-3.5" /> Run doctor
+                <Stethoscope className="size-4" /> Run doctor
               </Button>
             </div>
             <div className="overflow-x-auto" role="region" aria-label="Doctor checks table" tabIndex={0}>
               <table className="w-full min-w-[420px] text-sm">
                 <thead>
-                  <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                    <th className="w-8 px-3 py-2.5 text-left font-medium" aria-label="status" />
-                    <th className="px-3 py-2.5 text-left font-medium">check</th>
-                    <th className="px-3 py-2.5 text-left font-medium">found</th>
+                  <tr className="border-b border-border text-xs text-muted-foreground">
+                    <th className="w-8 px-3 py-2.5 text-left font-medium first-letter:uppercase"><span className="sr-only">Status</span></th>
+                    <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">check</th>
+                    <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">found</th>
                     <th className="px-3 py-2.5 text-right font-medium">fix</th>
                   </tr>
                 </thead>
@@ -175,15 +175,15 @@ export default function Environment() {
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="text-xs font-semibold">{c.name}</div>
-                          {c.hint && <div className="mt-0.5 text-[11px] text-muted-foreground">{c.hint}</div>}
+                          {c.hint && <div className="mt-0.5 text-xs text-muted-foreground">{c.hint}</div>}
                         </td>
-                        <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{c.found || '—'}</td>
+                        <td className="px-3 py-2.5 text-xs text-muted-foreground">{c.found || '—'}</td>
                         <td className="px-3 py-2.5 text-right">
                           {c.fix && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-7 px-2 font-mono-hud text-[10px] uppercase tracking-wider"
+                              className="h-7 px-2 text-xs"
                               onClick={() => copyText(`${c.name} fix`, c.fix)}
                             >
                               Fix
@@ -198,9 +198,9 @@ export default function Environment() {
             </div>
           </Panel>
 
-          <Panel corners={false} className="p-4">
-            <div className="mb-2 font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">equivalent CLI</div>
-            <pre className="overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-black/30 p-3 font-mono-hud text-[11px]">{cliSummary}</pre>
+          <Panel className="p-4">
+            <div className="mb-2 text-xs text-muted-foreground">equivalent CLI</div>
+            <pre className="overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-black/30 p-3 font-mono text-xs">{cliSummary}</pre>
           </Panel>
         </div>
 
@@ -213,7 +213,7 @@ export default function Environment() {
           )}
 
           <Panel className="p-5 space-y-2.5">
-            <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">servers</span>
+            <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">servers</span>
             <div className="space-y-2">
               {data.servers.map((row) => (
                 <ServerRowView key={row.id} row={row} mcpStatus={mcpStatus} mcpDown={!!mcpStatusError} onReload={reload} />
@@ -221,8 +221,8 @@ export default function Environment() {
             </div>
           </Panel>
 
-          <details className="hud-panel rounded-md p-4">
-            <summary className="cursor-pointer font-mono-hud text-[11px] uppercase tracking-widest text-muted-foreground">
+          <details className="panel p-4">
+            <summary className="cursor-pointer text-xs text-muted-foreground">
               MCP tools ({store.mcpTools.length})
             </summary>
             <div className="mt-3 space-y-3">
@@ -232,7 +232,7 @@ export default function Environment() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="ml-auto h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+                    className="ml-auto h-7 text-xs"
                     onClick={() => store.refreshMcp()}
                   >
                     <RefreshCw className="mr-1.5 h-3 w-3" /> Retry
@@ -261,7 +261,7 @@ export default function Environment() {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="filter tools…"
-                    className="pl-8 h-8 font-mono-hud text-xs bg-secondary/50"
+                    className="pl-8 h-8 text-xs bg-secondary/50"
                   />
                 </div>
               </div>
@@ -270,15 +270,15 @@ export default function Environment() {
                 {filteredTools.map((t) => (
                   <div key={t.name} className="rounded border border-border/60 bg-secondary/20 p-2.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono-hud text-[12px] font-semibold break-all">{t.name}</span>
+                      <span className="text-xs font-semibold break-all">{t.name}</span>
                       <span
-                        className="ml-auto shrink-0 rounded border px-1.5 py-px font-mono-hud text-[9px] uppercase tracking-wider"
+                        className="ml-auto shrink-0 rounded border px-1.5 py-px text-xs"
                         style={{ color: `hsl(${MCP_CATEGORY_COLOR[t.category]})`, borderColor: `hsl(${MCP_CATEGORY_COLOR[t.category]} / 0.35)` }}
                       >
                         {t.category}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">{t.desc}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{t.desc}</p>
                   </div>
                 ))}
                 {filteredTools.length === 0 && <p className="text-xs text-muted-foreground">No tools match.</p>}
@@ -287,7 +287,7 @@ export default function Environment() {
           </details>
 
           <Panel className="p-5 space-y-2.5">
-            <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">agents</span>
+            <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">agents</span>
             <div className="space-y-2">
               {data.agents.map((agent) => (
                 <AgentRowView key={agent.id} agent={agent} onReload={reload} />
@@ -322,16 +322,16 @@ function ServerRowView({
   const running = row.state === 'running' || row.state === 'live';
 
   return (
-    <Panel corners={false} className="p-3.5 flex items-center gap-3">
+    <Panel className="p-3.5 flex items-center gap-3">
       <span
-        className="status-dot inline-block h-[6px] w-[6px] shrink-0 rounded-full"
+        className="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
         style={{ background: `hsl(${meta.color})`, color: `hsl(${meta.color})` }}
       />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">{row.name}</div>
-        <div className="font-mono-hud text-[10px] text-muted-foreground truncate" title={address}>{address}</div>
+        <div className="text-xs text-muted-foreground truncate" title={address}>{address}</div>
       </div>
-      <span className="font-mono-hud text-[10px] uppercase tracking-wider shrink-0" style={{ color: `hsl(${meta.color})` }}>{meta.label}</span>
+      <span className="text-xs shrink-0" style={{ color: `hsl(${meta.color})` }}>{meta.label}</span>
       {row.id === 'mcp-stdio' && (
         <Button
           size="sm"
@@ -375,11 +375,11 @@ function ServerRowView({
 function AgentRowView({ agent, onReload }: { agent: AgentRow; onReload: () => void }) {
   const store = useStore();
   return (
-    <Panel corners={false} className="p-3.5 flex items-center gap-3">
+    <Panel className="p-3.5 flex items-center gap-3">
       <AgentChip agent={agent} />
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold">{agent.name}</div>
-        <div className="font-mono-hud text-[10px] text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {agent.detected ? `v${agent.version ?? '—'}` : 'not detected'} · {agent.skillInstalled ? 'skill installed' : 'not installed'}
         </div>
       </div>
@@ -400,15 +400,11 @@ function AgentRowView({ agent, onReload }: { agent: AgentRow; onReload: () => vo
 function AgentChip({ agent }: { agent: AgentRow }) {
   return (
     <span
-      className={cn(
-        'inline-flex h-[22px] shrink-0 items-center justify-center rounded-[4px] border px-1.5 font-mono-hud text-[10px] font-semibold tracking-wider select-none',
-        !agent.detected && 'opacity-30 saturate-0',
-      )}
-      style={{
-        color: `hsl(${agent.color})`,
-        borderColor: `hsl(${agent.color} / 0.4)`,
-        background: `hsl(${agent.color} / 0.08)`,
-      }}
+      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-xs font-medium text-muted-foreground"
+      style={agent.detected && agent.color ? {
+        color: `hsl(${agent.color.split(' ')[0]} 75% 76%)`,
+        background: `hsl(${agent.color} / 0.12)`,
+      } : undefined}
     >
       {agent.short}
     </span>
@@ -420,7 +416,7 @@ function CatButton({ active, onClick, label, color }: { active: boolean; onClick
     <button
       onClick={onClick}
       className={cn(
-        'rounded border px-2.5 py-1 font-mono-hud text-[10px] uppercase tracking-wider transition-colors',
+        'rounded border px-2.5 py-1 text-xs transition-colors',
         !color && active && 'border-primary/60 bg-primary/10 text-primary',
         !color && !active && 'border-border text-muted-foreground hover:text-foreground',
         color && active ? 'text-foreground' : color ? 'text-muted-foreground hover:text-foreground' : '',

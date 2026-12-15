@@ -12,11 +12,11 @@
 >
 > 번역 개선에 도움을 주시려면 [GitHub Issue #260](https://github.com/yusufkaraaslan/Skill_Seekers/issues/260)에 참여해 주세요! 여러분의 피드백은 매우 소중합니다.
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
+[![Version](https://img.shields.io/github/v/release/yusufkaraaslan/Skill_Seekers)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
@@ -25,7 +25,7 @@
 
 <a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-**🧠 AI 시스템을 위한 데이터 레이어.** Skill Seekers는 문서 사이트, GitHub 저장소, PDF, 영상, 노트북, 위키 등 **18가지 소스 타입**을 구조화된 지식 자산으로 변환합니다. 이렇게 만든 자산은 AI 스킬(Claude, Gemini, OpenAI), RAG 파이프라인(LangChain, LlamaIndex, Pinecone), AI 코딩 어시스턴트(Cursor, Windsurf, Cline)에 바로 투입할 수 있습니다. 한 번 준비해서 **22가지 타깃**으로 내보내세요.
+**🧠 AI 시스템을 위한 데이터 레이어.** Skill Seekers는 문서 사이트, GitHub 저장소, PDF, 영상, 노트북, 위키 등 **18가지 소스 타입**을 구조화된 지식 자산으로 변환합니다. 이렇게 만든 자산은 AI 스킬(Claude, Gemini, OpenAI), RAG 파이프라인(LangChain, LlamaIndex, Pinecone), AI 코딩 어시스턴트(Cursor, Windsurf, Cline)에 바로 투입할 수 있습니다. 한 번 준비해서 **23가지 타깃**으로 내보내세요.
 
 ## 💛 스폰서
 
@@ -37,6 +37,19 @@
 
 ---
 
+## 로컬 개발 작업 공간(베타)
+
+프로젝트 폴더에서 `skill-seekers ui`를 실행하세요. 새 화면에서 URL이나 로컬 경로를 입력해 빌드 계획을 미리 보고, 작업 진행 상황을 확인하고, `SKILL.md`를 편집할 수 있습니다.
+
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+[http://127.0.0.1:8770](http://127.0.0.1:8770) · [소스 코드에서 새 인터페이스 실행하기](docs/guides/WEB_UI.md#launch-the-workspace) · [변경 내역](CHANGELOG.md)
+
+[![로컬 개발 작업 공간(베타)](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
 ## 🚀 빠른 시작
 
 ```bash
@@ -44,13 +57,13 @@
 pip install skill-seekers
 
 # 2. 임의의 소스에서 스킬 생성
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. 사용하는 AI 플랫폼용으로 패키징
 skill-seekers package output/django --target claude
 ```
 
-이제 바로 사용할 수 있는 `output/django-claude.zip`이 준비되었습니다.
+이제 바로 사용할 수 있는 `output/django.zip`이 준비되었습니다.
 
 ```bash
 # 개선에 사용할 AI 에이전트 선택 (기본값: claude)
@@ -104,9 +117,9 @@ skill-seekers create --chat-export-path ./slack-export --name team-chat  # Slack
 
 ```bash
 pip install skill-seekers              # 핵심: 스크래핑, GitHub, PDF, 패키징
-pip install skill-seekers[all-llms]    # + 모든 LLM 플랫폼
-pip install skill-seekers[mcp]         # + MCP 서버
-pip install skill-seekers[all]         # 전체
+pip install "skill-seekers[all-llms]"    # + 모든 LLM 플랫폼
+pip install "skill-seekers[mcp]"         # + MCP 서버
+pip install "skill-seekers[all]"         # 전체
 ```
 
 **무엇이 필요한지 모르겠다면?** 마법사를 실행하세요: `skill-seekers-setup`
@@ -170,7 +183,7 @@ pip install skill-seekers[all]         # 전체
 | **벡터 데이터베이스** | upsert에 바로 쓸 수 있는 사전 포맷 데이터 | Pinecone, Chroma, Weaviate, FAISS, Qdrant |
 | **AI 코딩 어시스턴트** | IDE의 AI가 자동으로 읽는 컨텍스트 파일 | Cursor, Windsurf, Cline, Continue.dev |
 
-### 내보내기 타깃 (22)
+### 내보내기 타깃 (23)
 
 ```bash
 skill-seekers package output/react --target claude      # → Claude Skill (ZIP + YAML)
@@ -187,11 +200,9 @@ skill-seekers package output/react --target ibm-bob     # → IBM Bob 스킬 디
 
 ### 왜 중요한가
 
-- ⚡ **99% 더 빠름** — 며칠씩 걸리던 수작업 데이터 준비를 15~45분으로
-- 🎯 **실전 수준의 스킬 품질** — 예제, 패턴, 가이드를 담은 500줄 이상의 `SKILL.md` 파일
 - 📊 **RAG에 바로 쓰는 청크** — 스마트 청킹이 코드 블록과 문맥을 보존
 - 🔄 **멀티 소스** — 문서 + GitHub + PDF + 영상을 하나의 지식 자산으로 결합
-- 🌐 **한 번 준비, 모든 타깃** — 다시 스크래핑하지 않고 22가지 타깃으로 내보내기
+- 🌐 **한 번 준비, 모든 타깃** — 다시 스크래핑하지 않고 23가지 타깃으로 내보내기
 - ✅ **검증된 안정성** — 3,900개 이상의 테스트, 68개 워크플로 프리셋, 프로덕션 준비 완료
 
 ---
@@ -263,7 +274,7 @@ Skill Seekers는 Claude Code, Cursor, Windsurf, VS Code + Cline, IntelliJ IDEA�
 python -m skill_seekers.mcp.server_fastmcp
 
 # HTTP 모드 (Cursor, Windsurf, IntelliJ)
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
+python -m skill_seekers.mcp.server_fastmcp --http --port 8765
 ```
 
 그다음에는 어시스턴트에게 이렇게 요청하기만 하면 됩니다: *"React 스킬을 패키징해서 업로드해 줘."*
@@ -274,17 +285,18 @@ python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
 
 ## 🤖 AI 에이전트에 설치하기
 
-스킬은 **19개 AI 코딩 에이전트**에 자동으로 설치됩니다:
+`--agent`로 에이전트를 선택하고 설치 전에 `--dry-run`으로 복사할 경로를 확인하세요.
 
 ```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # 감지된 모든 에이전트
-skill-seekers install-agent output/react/ --agent cursor --dry-run
+skill-seekers install-agent output/django --agent codex --dry-run
+skill-seekers install-agent output/django --agent codex
+skill-seekers install-agent output/django --agent cursor
 ```
 
 | 에이전트 | 경로 | 범위 |
 |-------|------|-------|
 | Claude Code | `~/.claude/skills/` | 전역 |
+| Codex | `.agents/skills/` | 프로젝트 |
 | Cursor | `.cursor/skills/` | 프로젝트 |
 | VS Code / Copilot | `.github/skills/` | 프로젝트 |
 | Amp | `~/.amp/skills/` | 전역 |
@@ -346,7 +358,7 @@ graph LR
 |--------|---------|
 | **CLICore** | Git 스타일 명령 디스패처, 소스 자동 감지 |
 | **Scrapers** | 공통 빌드 레이어 위에서 동작하는 18가지 소스 타입 추출기 |
-| **Adaptors** | 단일 `SkillAdaptor` ABC 뒤에 놓인 22가지 출력 플랫폼 포맷 |
+| **Adaptors** | 단일 `SkillAdaptor` ABC 뒤에 놓인 23가지 출력 플랫폼 포맷 |
 | **Analysis** | C3.x 코드베이스 파이프라인, 10가지 GoF 패턴 감지기 |
 | **Enhancement** | 단일 `AgentClient` 전송 계층을 통한 AI 개선 |
 | **Packaging** | 스킬 패키징, 업로드, 설치 |
@@ -354,19 +366,6 @@ graph LR
 | **Sync** | 문서 변경 감지 및 알림 |
 
 → [UML 아키텍처](docs/UML_ARCHITECTURE.md) · [API 레퍼런스](docs/reference/API_REFERENCE.md) · [스킬 아키텍처](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 v3.9.0의 새로운 기능
-
-- **깨진 마크업을 위한 HTML 파서 폴백** (#96) — 심하게 손상된 페이지도 더 이상 빈 결과로 스크래핑되지 않으며, 정상적인 페이지는 바이트 단위로 동일한 결과를 유지합니다.
-- **일시적 실패 재시도** — 문서 스크래퍼(#97)와 MCP `fetch_config`(#92)가 이제 연결 끊김과 5xx 응답을 백오프와 함께 재시도합니다. 4xx는 여전히 즉시 실패합니다.
-- **Whisper 전사 폴백** (#420) — 자막이 없는 로컬 영상에서도 드디어 제대로 된 전사를 얻을 수 있습니다.
-- **MiniMax 이미지 OCR + 레지스트리 기반 멀티모달 제공자** (#423) — 제공자가 자신의 와이어 프로토콜과 이미지 처리 능력을 선언하며, 중국에서 발급된 키도 올바른 엔드포인트로 동작합니다.
-- **토큰을 아끼는 GitHub 이슈 기본값** (#169) — GitHub 스킬이 더 이상 종료된 이슈 전체 이력을 기본으로 포함하지 않습니다.
-- **세 개 서버 전체에 환경 변수 기반 CORS 적용** (#422, #424) — 자격 증명과 함께 와일드카드 오리진을 사용하는 일이 없어졌습니다.
-
-전체 변경 이력: **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 

@@ -83,6 +83,21 @@ class TestSourceDetectorNewTypes:
         info = SourceDetector.detect(str(mirror))
         assert info.type == "html"
 
+    def test_nested_export_does_not_hide_root_markdown_guides(self, tmp_path):
+        """A docs folder can include a large generated subtree, as in docs/UML/html."""
+        export = tmp_path / "diagrams" / "html"
+        export.mkdir(parents=True)
+        for i in range(12):
+            (export / f"{i}.html").write_text("<html>diagram</html>")
+        (tmp_path / "README.md").write_text("# Overview")
+        assert SourceDetector.detect(str(tmp_path)).type == "html"
+        (tmp_path / "Setup.MARKDOWN").write_text("# Setup")
+        assert SourceDetector.detect(str(tmp_path)).type == "local"
+        assert SourceDetector.detect(str(export)).type == "html"
+        assert SourceDetector.resolve(str(tmp_path), html_path=str(tmp_path)).type == "html"
+        (tmp_path / "index.html").write_text("<html>site</html>")
+        assert SourceDetector.detect(str(tmp_path)).type == "html"
+
     def test_detect_code_directory_still_routes_to_local(self, tmp_path):
         """A code-heavy directory must NOT be misclassified as html."""
         proj = tmp_path / "proj"

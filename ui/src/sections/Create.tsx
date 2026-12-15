@@ -1,59 +1,102 @@
-import { useStore } from '@/lib/store';
-import { useDraft } from '@/hooks/use-draft';
-import type { SettingsPayload } from '@/lib/api';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import {
+  ArrowRight, Braces, Check, ChevronRight, FileCode, FolderOpen, Loader2, Package,
+  Plus, SlidersHorizontal, Sparkles, Workflow as WorkflowIcon, X,
+} from 'lucide-react';
 import { Panel, SectionHeader } from '@/components/hud';
-import { EXPORT_TARGETS, SOURCE_META } from '@/lib/data';
-import type { SourceType, Workflow } from '@/lib/data';
-import type { CreateSpec } from '@/lib/api';
+import { SelectedItems, TargetPicker } from '@/components/target-picker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
-import { cn } from '@/lib/utils';
-import { ArrowRight, ArrowLeft, Rocket, Plus, X, Layers, Globe, Github, FolderOpen, FileText, Play, Rss, BookOpen, Database, MessageSquare, FileCode, Settings2 } from 'lucide-react';
+import { useDraft } from '@/hooks/use-draft';
+import { draftPrefix, sourceExamples, useSources, useSuggestions } from '@/hooks/use-sources';
+import type { SourceChoice } from '@/hooks/use-sources';
+import { targetLabel, SOURCE_META } from '@/lib/data';
+import type { SourceType, Workflow } from '@/lib/data';
+import type { CreateSpec, SettingsPayload } from '@/lib/api';
+import { useStore } from '@/lib/store';
 
-// all 18 source types with per-type input hints
-const SOURCES: { type: SourceType; hint: string; example: string; icon: typeof Globe }[] = [
-  { type: 'docs',       hint: 'Any docs site — llms.txt fast path',        example: 'https://docs.react.dev/',   icon: Globe },
-  { type: 'github',     hint: 'AST, API extract, issues, changelog',       example: 'facebook/react',            icon: Github },
-  { type: 'local',      hint: 'Local dir — code or HTML mirror',           example: './my-project',              icon: FolderOpen },
-  { type: 'pdf',        hint: 'OCR, tables, encrypted PDFs',               example: 'manual.pdf',                icon: FileText },
-  { type: 'video',      hint: 'YouTube/local — transcript + frame OCR',    example: 'youtube.com/watch?v=…',     icon: Play },
-  { type: 'notebook',   hint: 'Jupyter .ipynb cells + outputs',            example: 'analysis.ipynb',            icon: FileCode },
-  { type: 'openapi',    hint: 'OpenAPI/Swagger → endpoint skill',          example: 'openapi.yaml',              icon: Settings2 },
-  { type: 'wiki',       hint: 'Wiki documentation URL',                     example: 'https://wiki.example.com/',             icon: BookOpen },
-  { type: 'confluence', hint: 'Confluence spaces',                         example: 'https://team.atlassian.net/wiki/spaces/TEAM',          icon: Database },
-  { type: 'notion',     hint: 'Notion pages + databases',                  example: 'https://www.notion.so/your-page-id',           icon: Database },
-  { type: 'chat',       hint: 'Slack / Discord exports',                   example: './slack-export',            icon: MessageSquare },
-  { type: 'docx',       hint: 'Word documents',                            example: 'report.docx',               icon: FileText },
-  { type: 'epub',       hint: 'E-books',                                   example: 'book.epub',                 icon: BookOpen },
-  { type: 'pptx',       hint: 'PowerPoint decks',                          example: 'slides.pptx',               icon: FileText },
-  { type: 'asciidoc',   hint: '.adoc files or directories',                example: 'guide.adoc',                icon: FileText },
-  { type: 'html',       hint: 'Local .html or HTML-dominant dirs',         example: './mirror_output/site/',     icon: FileCode },
-  { type: 'rss',        hint: 'RSS / Atom feeds',                          example: 'feed.rss',                  icon: Rss },
-  { type: 'manpage',    hint: 'Unix man pages',                            example: 'curl.1',                    icon: FileText },
-];
+const analysisSkips = {
+  '--skip-api-reference': 'API reference',
+  '--skip-dependency-graph': 'Dependency graph',
+  '--skip-patterns': 'Design patterns',
+  '--skip-test-examples': 'Test examples',
+  '--skip-how-to-guides': 'How-to guides',
+  '--skip-docs': 'Documentation',
+};
 
-interface SourceEntry {
-  id: string;
-  type: SourceType;
-  input: string;
+const levels = ['Off', 'SKILL.md only', 'Include architecture and config', 'Full enhancement'];
+
+function OptionGroup({ title, icon: Icon, value, children }: {
+  title: string; icon: typeof Package; value: string; children: ReactNode;
+}) {
+  return <details>
+    <summary className="details-toggle flex items-center gap-3 px-4 py-4 hover:bg-muted sm:px-5">
+      <Icon className="size-[17px] shrink-0 text-muted-foreground" />
+      <span className="shrink-0 font-medium">{title}</span>
+      <span className="ml-auto truncate text-[13px] text-muted-foreground">{value}</span>
+      <ChevronRight className="caret size-4 shrink-0 text-muted-foreground" />
+    </summary>
+    <div className="space-y-4 px-4 pb-5 pt-1 sm:px-5">{children}</div>
+  </details>;
 }
 
+function Choice({ checked, onChange, children }: {
+  checked: boolean; onChange: (checked: boolean) => void; children: ReactNode;
+}) {
+  return <label className="choice -mx-2.5">
+    <Checkbox checked={checked} onCheckedChange={v => onChange(v === true)} />
+    {children}
+  </label>;
+}
 
+function NumberField({ label, min, max, value, onChange, step = 1, placeholder }: {
+  label: string; min: number; max?: number; step?: number | 'any'; value: string;
+  onChange: (v: string) => void; placeholder?: string;
+}) {
+  return <label className="field-label">{label}
+    <Input type="number" min={min} max={max} step={step} value={value} className="mt-1.5 bg-background"
+      onChange={e => onChange(e.target.value)} placeholder={placeholder} />
+  </label>;
+}
 
-export default function Create({ workflows: workflowPresets, onLaunch, settings }: { workflows: Workflow[]; onLaunch: (spec: CreateSpec) => Promise<boolean>; settings: SettingsPayload }) {
-  const { pending } = useStore();
-  const draftKey = `seeker.create.${settings.root}.`;
-  const exportTargets = settings.capabilities.targets.map(id => EXPORT_TARGETS.find(t => t.id === id) ?? { id, label: id, group: 'package' });
-  const [step, setStep] = useDraft(draftKey + 'step', 0);
-  const [entries, setEntries] = useDraft<SourceEntry[]>(draftKey + 'entries', [{ id: 'initial', type: 'docs', input: '' }]);
+function WorkflowPicker({ presets, selected, onChange }: {
+  presets: Workflow[]; selected: string[]; onChange: (next: string[]) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const results = presets.filter(w => (w.id + ' ' + w.desc).toLowerCase().includes(query.toLowerCase().trim()));
+  return <>
+    <p className="text-[13px] text-muted-foreground">Workflows run in selection order and may use an AI agent even when standard enhancement is off.</p>
+    <SelectedItems selected={selected} onChange={onChange} />
+    <Input type="search" aria-label="Find a workflow" placeholder="Find a workflow" className="bg-background"
+      value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
+    <div className="max-h-60 overflow-y-auto">
+      {results.map(w => <label className="choice" key={w.id}>
+        <Checkbox checked={selected.includes(w.id)}
+          onCheckedChange={v => onChange(v ? [...selected, w.id] : selected.filter(id => id !== w.id))} />
+        <span className="min-w-0 break-words"><span className="font-medium">{w.id}</span>
+          {w.desc && <span className="mt-0.5 block text-muted-foreground">{w.desc}</span>}
+        </span>
+      </label>)}
+      {!results.length && <p className="text-sm text-muted-foreground">No workflows found</p>}
+    </div>
+  </>;
+}
+
+export default function Create({ workflows: presets, onLaunch, settings }: {
+  workflows: Workflow[]; onLaunch: (spec: CreateSpec) => Promise<boolean>; settings: SettingsPayload;
+}) {
+  const { pending, skills } = useStore();
+  const draftKey = draftPrefix(settings.root);
+  const { entries, add, update, remove } = useSources(settings.root);
+  const suggestions = useSuggestions(entries);
   const [name, setName] = useDraft(draftKey + 'name', '');
   const [desc, setDesc] = useDraft(draftKey + 'desc', '');
-
-  // flags (mirror real CLI)
-  const [enhanceLevel, setEnhanceLevel] = useDraft(draftKey + 'enhanceLevel', 2);
-  const [agent, setAgent] = useDraft(draftKey + 'agent', String(settings.defaults.default_agent ?? 'claude'));
+  const [enhanceLevel, setEnhanceLevel] = useDraft(draftKey + 'enhanceLevel', 0);
+  const agents = settings.capabilities.agents.filter(a => a !== 'custom');
+  const preferred = String(settings.defaults.default_agent ?? 'claude');
+  const [agent, setAgent] = useDraft(draftKey + 'agent', agents.includes(preferred) ? preferred : agents[0] ?? '');
   const [preset, setPreset] = useDraft(draftKey + 'preset', 'standard');
   const [workflows, setWorkflows] = useDraft<string[]>(draftKey + 'workflows', []);
   const [maxPages, setMaxPages] = useDraft(draftKey + 'maxPages', '');
@@ -63,398 +106,207 @@ export default function Create({ workflows: workflowPresets, onLaunch, settings 
   const [chunkForRag, setChunkForRag] = useDraft(draftKey + 'chunkForRag', false);
   const [chunkTokens, setChunkTokens] = useDraft(draftKey + 'chunkTokens', '512');
   const [chunkOverlap, setChunkOverlap] = useDraft(draftKey + 'chunkOverlap', '50');
-  const [mergeMode, setMergeMode] = useDraft<'claude-enhanced' | 'rule-based'>(draftKey + 'mergeMode', 'claude-enhanced');
+  const [mergeMode, setMergeMode] = useDraft(draftKey + 'mergeMode', 'rule-based');
   const [skipCodebase, setSkipCodebase] = useDraft(draftKey + 'skipCodebase', false);
   const [dryRun, setDryRun] = useDraft(draftKey + 'dryRun', false);
   const [fresh, setFresh] = useDraft(draftKey + 'fresh', false);
   const [resume, setResume] = useDraft(draftKey + 'resume', false);
-  const [targets, setTargets] = useDraft<string[]>(draftKey + 'targets', ['claude']);
+  const [targets, setTargets] = useDraft<string[]>(draftKey + 'targets', []);
   const [localSkips, setLocalSkips] = useDraft<string[]>(draftKey + 'localSkips', []);
+  const [index, setIndex] = useDraft(draftKey + 'index', false);
 
   const multi = entries.length > 1;
-  const hasLocal = entries.some((e) => e.type === 'local');
-  const hasWeb = entries.some((e) => ['docs', 'wiki', 'confluence', 'notion'].includes(e.type));
-
-  const addEntry = (type: SourceType) => {
-    const id = crypto.randomUUID();
-    // replace the single empty placeholder, otherwise append
-    setEntries((es) => {
-      if (es.length === 1 && !es[0].input && es[0].type === type) return es;
-      if (es.length === 1 && !es[0].input) return [{ ...es[0], type }];
-      return [...es, { id, type, input: '' }];
-    });
+  const types = suggestions.map(s => s.type);
+  const hasWeb = types.some(t => t === 'docs' || t === 'wiki');
+  const local = !multi && types.includes('local');
+  const needsAgent = enhanceLevel > 0 || workflows.length > 0;
+  const outputName = (name.trim() || suggestions[0].name || '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
+  const exists = skills.some(s => s.origin === 'seeker' && s.dir?.split(/[/\\]/).pop() === outputName);
+  const issue = !outputName && (name.trim() || suggestions[0].name === '') ? 'Enter a skill name using letters, digits, or underscores.'
+    : multi && types.includes('config') ? 'Build a config on its own or combine individual sources.'
+    : needsAgent && !agents.includes(agent) ? 'Select an available agent under AI enhancement.'
+    : targets.length && chunkForRag && Number(chunkOverlap || 50) >= Number(chunkTokens || 512) ? 'Chunk overlap must be smaller than chunk size.'
+    : targets.some(t => !settings.capabilities.targets.includes(t)) ? 'Remove unavailable package formats.'
+    : fresh && resume && hasWeb && !multi ? 'Choose either a fresh build or resume.'
+    : '';
+  const disabled = pending || !!issue || entries.some(e => !e.input.trim()) || suggestions.some(s => s.error || s.checking);
+  const spec: CreateSpec = {
+    entries: entries.map(e => ({ type: e.type, input: e.input.trim() })),
+    name: name.trim(), description: desc.trim(), targets,
+    flags: {
+      enhance_level: enhanceLevel, workflows, index, dry_run: dryRun,
+      ...(agent && agents.includes(agent) && { agent }),
+      ...(hasWeb && { max_pages: maxPages, rate_limit: rateLimit }),
+      ...(hasWeb && !multi && { workers, async_mode: asyncMode, fresh, resume }),
+      ...(local && { preset, local_skips: localSkips }),
+      ...((multi || types.includes('config')) && { merge_mode: mergeMode, skip_codebase: skipCodebase }),
+      ...(targets.length > 0 && chunkForRag && { chunk_for_rag: true, chunk_tokens: chunkTokens, chunk_overlap: chunkOverlap }),
+    },
+  };
+  const outputFolder = String(settings.defaults.output_dir || 'output').replace(/\/$/, '');
+  const submit = async () => {
+    if (disabled) return;
+    if (await onLaunch(spec) && !dryRun) {
+      try {
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith(draftKey) && !key.slice(draftKey.length).includes('.')) sessionStorage.removeItem(key);
+        }
+      } catch { /* Storage is optional. */ }
+    }
   };
 
-  const removeEntry = (id: string) =>
-    setEntries((es) => (es.length > 1 ? es.filter((e) => e.id !== id) : es));
-
-  const setInput = (id: string, input: string) =>
-    setEntries((es) => es.map((e) => (e.id === id ? { ...e, input } : e)));
-
-  const toggleTarget = (id: string) =>
-    setTargets((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
-
-  const toggleWorkflow = (id: string) =>
-    setWorkflows((w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id]));
-
-  const toggleSkip = (flag: string) =>
-    setLocalSkips((s) => (s.includes(flag) ? s.filter((x) => x !== flag) : [...s, flag]));
-
-  const buildSpec = (): CreateSpec => ({
-    entries: entries.map((e) => ({ type: e.type, input: e.input.trim() })).filter((e) => e.input),
-    name: name.trim(),
-    description: desc.trim(),
-    targets,
-    flags: {
-      enhance_level: enhanceLevel,
-      agent,
-      preset,
-      workflows,
-      max_pages: maxPages,
-      rate_limit: rateLimit,
-      workers,
-      async_mode: asyncMode,
-      chunk_for_rag: chunkForRag,
-      chunk_tokens: chunkTokens,
-      chunk_overlap: chunkOverlap,
-      merge_mode: mergeMode,
-      skip_codebase: skipCodebase,
-      dry_run: dryRun,
-      fresh,
-      resume,
-      local_skips: localSkips,
-    },
-  });
-
-  const launchDisabled =
-    entries.some((e) => !e.input.trim()) || (fresh && resume) || !settings.capabilities.agents.includes(agent);
-
-  const STEPS = ['sources', 'options', 'export'];
-
   return (
-    <div className="space-y-5 animate-flicker">
-      <SectionHeader title="Create skill" sub="Build a skill from one or more sources. Drafts are saved in this tab." />
-
-      {/* wizard step strip */}
-      <Panel corners={false} className="px-5 py-4">
-        <div className="flex items-center">
-          {STEPS.map((p, i) => (
-            <div key={p} className="flex items-center flex-1 min-w-0 last:flex-none">
-              <div className="flex flex-col shrink-0 items-center gap-1.5">
-                <div className={cn(
-                  'flex h-7 w-7 items-center justify-center rounded-full border font-mono-hud text-[10px] transition-colors',
-                  i <= step ? 'border-primary text-primary shadow-[0_0_10px_hsl(187_92%_50%/0.4)]' : 'border-border text-muted-foreground'
-                )}>
-                  {i + 1}
-                </div>
-                <span className={cn('font-mono-hud text-[9px] uppercase tracking-widest', i <= step ? 'text-primary' : 'text-muted-foreground')}>
-                  {p}
-                </span>
+    <form className="space-y-6" onSubmit={e => { e.preventDefault(); void submit(); }}>
+      <SectionHeader title="Create skill" sub="Drafts stay in this tab until you start a build." />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(270px,30%)]">
+        <Panel className="space-y-5 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="panel-heading">{multi ? 'Sources' : 'Source'}</h2>
+            <button type="button" className="text-action" onClick={add}><Plus size={16} />Add source</button>
+          </div>
+          {entries.map((entry, i) => {
+            const suggestion = suggestions[i];
+            const label = entry.type === 'auto' ? 'Auto' : SOURCE_META[entry.type].label;
+            return <div key={entry.id} className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <Input className="order-first h-10 w-full bg-background sm:order-none sm:flex-1" aria-label={label + ' source ' + (i + 1)}
+                  placeholder={sourceExamples[entry.type]} autoComplete="off" spellCheck={false} required value={entry.input}
+                  aria-invalid={!!suggestion.error} onChange={e => update(entry.id, { input: e.target.value })} />
+                <select aria-label={'Source type ' + (i + 1)} className="field-select h-10 flex-1 sm:w-36 sm:flex-none"
+                  value={entry.type} onChange={e => update(entry.id, { type: e.target.value as SourceChoice })}>
+                  <option value="auto">Auto-detect</option>
+                  {(Object.keys(SOURCE_META) as SourceType[]).map(t => <option key={t} value={t}>{SOURCE_META[t].label}</option>)}
+                </select>
+                {multi && <button type="button" className="icon-button" aria-label={'Remove source ' + (i + 1)} onClick={() => remove(entry.id)}><X size={16} /></button>}
               </div>
-              {i < STEPS.length - 1 && (
-                <svg className="flex-1 min-w-0 w-0 h-4 mx-1" preserveAspectRatio="none" viewBox="0 0 100 4">
-                  <line x1="0" y1="2" x2="100" y2="2" stroke={i < step ? 'hsl(187 92% 50% / 0.7)' : 'hsl(220 16% 18%)'} strokeWidth="1.5" strokeDasharray="5 5" className={i === step ? 'animate-dash' : ''} />
-                </svg>
-              )}
+              <div aria-live="polite" className="text-[13px] text-muted-foreground">
+                {suggestion.error ? <span className="text-destructive">{suggestion.error}</span>
+                  : suggestion.checking ? 'Checking source…'
+                  : entry.type === 'auto' && suggestion.type
+                    ? <span className="flex items-center gap-1.5 text-emerald-300"><Check size={14} />Detected {SOURCE_META[suggestion.type]?.label}</span>
+                    : i === 0 && <span className="flex items-center gap-1.5"><FolderOpen size={14} className="shrink-0" /><span className="truncate" title={settings.root}>Relative paths start in {settings.root}</span></span>}
+              </div>
+            </div>;
+          })}
+          {multi && <p className="text-[13px] text-muted-foreground">These sources will be merged into one skill.</p>}
+          <div className="space-y-4 border-t pt-5">
+            <label className="field-label">Skill name
+              <Input aria-label="Skill name" className="mt-1.5 bg-background" value={name} placeholder={suggestions[0].name || 'Generated from the first source'} onChange={e => setName(e.target.value)} />
+            </label>
+            <label className="field-label">Description <span className="font-normal text-muted-foreground">(optional)</span>
+              <Input aria-label="Description" className="mt-1.5 bg-background" value={desc} placeholder="When should an agent use this skill?" onChange={e => setDesc(e.target.value)} />
+            </label>
+          </div>
+        </Panel>
+
+        <aside aria-label="Build summary" className="space-y-4 lg:sticky lg:top-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <Panel className="flex flex-col gap-4 p-4 sm:p-5">
+            <h2 className="panel-heading hidden lg:block">Build summary</h2>
+            <div className="flex items-start gap-2.5 rounded-lg border bg-background px-3 py-2.5">
+              <FileCode className="mt-0.5 size-4 shrink-0 text-primary" />
+              <code className="break-all text-[13px]">{outputFolder}/{outputName || '<skill>'}/SKILL.md</code>
             </div>
-          ))}
-        </div>
-      </Panel>
-
-      <div className="grid grid-cols-12 gap-5">
-        <Panel className="col-span-12 lg:col-span-8 p-5 min-h-[480px] flex flex-col">
-          {/* ── STEP 0: sources (multi) ── */}
-          {step === 0 && (
-            <>
-              <StepTitle n="01" t="Pick sources" s="click to add — combine multiple into one unified skill with conflict detection" />
-              <div className="grid grid-cols-2 xl:grid-cols-3 gap-2 mt-4">
-                {SOURCES.map((s) => {
-                  const active = entries.some((e) => e.type === s.type);
-                  return (
-                    <button
-                      key={s.type}
-                      onClick={() => addEntry(s.type)}
-                      className={cn(
-                        'rounded border p-3 text-left transition-all',
-                        active
-                          ? 'border-primary/60 bg-primary/10'
-                          : 'border-border bg-secondary/30 hover:border-primary/30'
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <s.icon className={cn('h-3.5 w-3.5', active ? 'text-primary' : 'text-muted-foreground')} />
-                        <span className="font-mono-hud text-[11px] font-semibold">{SOURCE_META[s.type].label}</span>
-                        {active && <Plus className="ml-auto h-3 w-3 text-primary rotate-45" />}
-                      </div>
-                      <p className="mt-1 text-[10px] text-muted-foreground leading-snug">{s.hint}</p>
-                    </button>
-                  );
-                })}
+            <dl className="space-y-2.5 text-[13px] [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&_dt]:shrink-0 [&_dt]:text-muted-foreground [&_dd]:text-right">
+              <div><dt>Sources</dt><dd>{entries.length}</dd></div>
+              <div><dt>AI enhancement</dt><dd>{enhanceLevel ? 'Level ' + enhanceLevel + ' · ' + agent : 'Off'}</dd></div>
+              {!!workflows.length && <div><dt>Workflows</dt><dd>{workflows.length}</dd></div>}
+              {index && <div><dt>Search index</dt><dd>Included</dd></div>}
+              <div><dt>Packages</dt><dd>{targets.length || 'None'}</dd></div>
+            </dl>
+            <SelectedItems selected={targets} onChange={setTargets} label={targetLabel} />
+            <div className="order-first lg:order-last lg:border-t lg:pt-2">
+              {exists && !dryRun && <p role="status" className="my-2 text-[13px] text-amber-300">
+                This skill already exists. Building may replace your edits. Choose another name to keep both.
+              </p>}
+              <div className="flex flex-wrap items-center justify-between gap-2 lg:block">
+                <Choice checked={dryRun} onChange={setDryRun}>Preview only</Choice>
+                <Button className="h-10 flex-1 lg:mt-2 lg:w-full" disabled={disabled} type="submit">
+                  {pending && <Loader2 className="animate-spin" />}{dryRun ? 'Preview build' : 'Build skill'}<ArrowRight />
+                </Button>
               </div>
-
-              {/* merge list */}
-              <div className="mt-4 space-y-2">
-                {entries.map((e, idx) => {
-                  const meta = SOURCES.find((s) => s.type === e.type)!;
-                  return (
-                    <div key={e.id} className="flex items-center gap-2 rounded border border-border bg-secondary/30 p-2 animate-flicker">
-                      <span className="font-mono-hud text-[10px] text-primary/70 w-12 shrink-0">src_{idx + 1}</span>
-                      <span className="rounded border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono-hud text-[9px] uppercase tracking-wider text-primary shrink-0">
-                        {SOURCE_META[e.type].label}
-                      </span>
-                      <Input
-                        aria-label={`${SOURCE_META[e.type].label} source ${idx + 1}`}
-                        value={e.input}
-                        onChange={(ev) => setInput(e.id, ev.target.value)}
-                        placeholder={meta.example}
-                        className="h-7 font-mono-hud text-xs bg-black/30 border-border/60"
-                      />
-                      {entries.length > 1 && (
-                        <button aria-label={`Remove source ${idx + 1}`} onClick={() => removeEntry(e.id)} className="text-muted-foreground hover:text-destructive shrink-0">
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {multi && (
-                <div className="mt-3 flex items-center gap-2 rounded border border-[hsl(258_90%_66%/0.4)] bg-[hsl(258_90%_66%/0.08)] px-3 py-2 animate-flicker">
-                  <Layers className="h-3.5 w-3.5 text-[hsl(258_90%_66%)] shrink-0" />
-                  <span className="font-mono-hud text-[11px] text-foreground/80">
-                    unified mode — {entries.length} sources merge into one skill with docs-vs-code conflict detection
-                  </span>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* ── STEP 1: options (real flags) ── */}
-          {step === 1 && (
-            <>
-              <StepTitle n="02" t="Options" s="every flag from the CLI, grouped — preview updates live" />
-              <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
-                <div>
-                  <FL>skill name <Flag>--name</Flag></FL>
-                  <Input aria-label="Skill name" value={name} onChange={(e) => setName(e.target.value)} placeholder="auto-derived" className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                </div>
-                <div>
-                  <FL>description <Flag>--description</Flag></FL>
-                  <Input aria-label="Description" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="auto-generated" className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                </div>
-                <div>
-                  <FL>enhancement <Flag>--enhance-level</Flag></FL>
-                  <div className="mt-1 flex rounded-md border border-border overflow-hidden">
-                    {['0 off', '1 skill.md', '2 +config', '3 full'].map((l, i) => (
-                      <button key={i} onClick={() => setEnhanceLevel(i)}
-                        className={cn('flex-1 py-1.5 font-mono-hud text-[10px] transition-colors', enhanceLevel === i ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground')}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <FL>analysis preset <Flag>--preset</Flag></FL>
-                  <div className="mt-1 flex rounded-md border border-border overflow-hidden">
-                    {['quick', 'standard', 'comprehensive'].map((p) => (
-                      <button key={p} onClick={() => setPreset(p)}
-                        className={cn('flex-1 py-1.5 font-mono-hud text-[10px] transition-colors', preset === p ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground')}>
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <FL>enhancement agent <Flag>--agent</Flag></FL>
-                  <div className="mt-1 flex rounded-md border border-border overflow-hidden">
-                    {settings.capabilities.agents.filter(a => a !== 'custom').map((a) => (
-                      <button key={a} onClick={() => setAgent(a)}
-                        className={cn('flex-1 py-1.5 font-mono-hud text-[10px] transition-colors', agent === a ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground')}>
-                        {a}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <FL>workflow presets <Flag>--enhance-workflow</Flag></FL>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {workflowPresets.map((w) => (
-                      <button key={w.id} onClick={() => toggleWorkflow(w.id)} title={w.desc}
-                        className={cn('rounded border px-1.5 py-1 font-mono-hud text-[9px] transition-colors',
-                          workflows.includes(w.id) ? 'border-[hsl(45_93%_55%/0.6)] bg-[hsl(45_93%_55%/0.1)] text-[hsl(45_93%_60%)]' : 'border-border text-muted-foreground hover:text-foreground')}>
-                        {w.id}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {hasWeb && (
-                  <>
-                    <div>
-                      <FL>max pages <Flag>--max-pages</Flag></FL>
-                      <Input aria-label="Maximum pages" value={maxPages} onChange={(e) => setMaxPages(e.target.value)} placeholder="unlimited" className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                    </div>
-                    <div>
-                      <FL>rate limit (s) <Flag>--rate-limit</Flag></FL>
-                      <Input aria-label="Rate limit in seconds" value={rateLimit} onChange={(e) => setRateLimit(e.target.value)} className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                    </div>
-                    <div>
-                      <FL>workers <Flag>--workers</Flag></FL>
-                      <Input aria-label="Workers" value={workers} onChange={(e) => setWorkers(e.target.value)} placeholder="1–10" className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                    </div>
-                    <Toggle label="async mode" flag="--async" v={asyncMode} set={setAsyncMode} />
-                  </>
-                )}
-
-                {multi && (
-                  <>
-                    <div className="col-span-2">
-                      <FL>merge mode <Flag>--merge-mode</Flag></FL>
-                      <div className="mt-1 flex rounded-md border border-border overflow-hidden">
-                        {(['claude-enhanced', 'rule-based'] as const).map((m) => (
-                          <button key={m} onClick={() => setMergeMode(m)}
-                            className={cn('flex-1 py-1.5 font-mono-hud text-[10px] transition-colors', mergeMode === m ? 'bg-[hsl(258_90%_66%/0.15)] text-[hsl(258_90%_70%)]' : 'text-muted-foreground hover:text-foreground')}>
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <Toggle label="skip codebase analysis for github sources" flag="--skip-codebase-analysis" v={skipCodebase} set={setSkipCodebase} />
-                  </>
-                )}
-
-                {hasLocal && (
-                  <div className="col-span-2 rounded border border-border p-3">
-                    <FL>local analysis skips</FL>
-                    <div className="mt-2 grid grid-cols-2 gap-1.5">
-                      {['--skip-api-reference', '--skip-dependency-graph', '--skip-patterns', '--skip-test-examples', '--skip-how-to-guides', '--skip-docs'].map((f) => (
-                        <label key={f} className="flex items-center gap-2 font-mono-hud text-[10px] text-muted-foreground hover:text-foreground cursor-pointer">
-                          <Checkbox checked={localSkips.includes(f)} onCheckedChange={() => toggleSkip(f)} /> {f}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <Toggle label="chunk for RAG" flag="--chunk-for-rag" v={chunkForRag} set={setChunkForRag} />
-                {chunkForRag && (
-                  <div className="flex gap-2">
-                    <div className="flex-1">
-                      <FL>tokens <Flag>--chunk-tokens</Flag></FL>
-                      <Input aria-label="Chunk tokens" value={chunkTokens} onChange={(e) => setChunkTokens(e.target.value)} className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                    </div>
-                    <div className="flex-1">
-                      <FL>overlap <Flag>--chunk-overlap-tokens</Flag></FL>
-                      <Input aria-label="Chunk overlap" value={chunkOverlap} onChange={(e) => setChunkOverlap(e.target.value)} className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50" />
-                    </div>
-                  </div>
-                )}
-
-                <Toggle label="dry run (preview only)" flag="--dry-run" v={dryRun} set={setDryRun} />
-                <Toggle label="fresh (clear checkpoint)" flag="--fresh" v={fresh} set={setFresh} />
-                <Toggle label="resume source checkpoint" flag="--resume" v={resume} set={setResume} />
-              </div>
-            </>
-          )}
-
-          {/* ── STEP 2: targets ── */}
-          {step === 2 && (
-            <>
-              <StepTitle n="03" t="Export targets" s="Choose supported package formats, or leave all unchecked to build only." />
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                {exportTargets.map((t) => (
-                  <label key={t.id}
-                    className={cn('flex items-center gap-2.5 rounded border px-3 py-2.5 cursor-pointer transition-colors',
-                      targets.includes(t.id) ? 'border-primary/60 bg-primary/10' : 'border-border bg-secondary/30 hover:border-primary/30')}>
-                    <Checkbox checked={targets.includes(t.id)} onCheckedChange={() => toggleTarget(t.id)} />
-                    <div>
-                      <div className="font-mono-hud text-xs">{t.label}</div>
-                      <div className="font-mono-hud text-[9px] uppercase tracking-widest text-muted-foreground">{t.group}</div>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* nav */}
-          <div className="mt-auto pt-6 flex items-center justify-between border-t border-border">
-            <Button variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)} className="font-mono-hud text-xs uppercase tracking-wider">
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> back
-            </Button>
-            {step < 2 ? (
-              <Button disabled={step === 0 && entries.some(e => !e.input.trim())} onClick={() => setStep(step + 1)} className="font-mono-hud text-xs uppercase tracking-wider">
-                next <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-              </Button>
-            ) : (
-              <Button
-                disabled={launchDisabled || pending}
-                onClick={async () => {
-                  if (await onLaunch(buildSpec())) {
-                    Object.keys(sessionStorage).filter(k => k.startsWith(draftKey)).forEach(k => sessionStorage.removeItem(k));
-                  }
-                }}
-                className="font-mono-hud text-xs uppercase tracking-wider"
-              >
-                <Rocket className="mr-1.5 h-3.5 w-3.5" /> launch job
-              </Button>
-            )}
-          </div>
-        </Panel>
-
-        {/* side: live CLI preview */}
-        <Panel className="col-span-12 lg:col-span-4 p-5">
-          <SectionHeader title="Job preview" sub="Sources, options, and saved directories used at launch" />
-          <details className="rounded border border-border bg-black/40 p-4 text-xs">
-            <summary className="cursor-pointer">View job specification</summary>
-            <pre className="mt-3 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify({ entries: entries.map(({ type, input }) => ({ type, input })), name: name || '(derived from source)', targets, flags: buildSpec().flags, output_dir: settings.defaults.output_dir, configs_dir: settings.defaults.configs_dir }, null, 2)}</pre>
+              {dryRun && <p className="mt-3 text-[13px] text-muted-foreground">Review the plan in Jobs without fetching sources or writing a skill.</p>}
+              {issue && <p role="alert" className="my-2 text-[13px] text-destructive">{issue}</p>}
+            </div>
+          </Panel>
+          <details className="px-1">
+            <summary className="details-toggle flex items-center gap-2 text-[13px] text-muted-foreground hover:text-foreground"><Braces size={15} />View job JSON<ChevronRight className="caret size-4" /></summary>
+            <pre tabIndex={0} className="mt-3 max-h-60 overflow-auto rounded-lg border bg-card p-3 text-xs">{JSON.stringify(spec, null, 2)}</pre>
           </details>
-          <div className="mt-4 space-y-2 font-mono-hud text-[10px] text-muted-foreground">
-            <SpecRow k="sources" v={`${entries.length} (${entries.map((e) => SOURCE_META[e.type].label).join(' + ')})`} />
-            <SpecRow k="mode" v={multi ? `unified · ${mergeMode}` : 'single source'} />
-            <SpecRow k="enhance" v={`level ${enhanceLevel} · ${agent}`} />
-            <SpecRow k="workflows" v={workflows.length ? workflows.join(', ') : '—'} />
-            <SpecRow k="targets" v={targets.length ? `${targets.length} selected` : '—'} />
-          </div>
-        </Panel>
+        </aside>
+
+        <div className="space-y-3">
+          <h2 className="panel-heading">Build options</h2>
+          <Panel className="divide-y overflow-hidden">
+            <OptionGroup title="AI enhancement" icon={Sparkles} value={levels[enhanceLevel]}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="field-label">Enhancement level
+                  <select className="field-select mt-1.5" value={enhanceLevel} onChange={e => setEnhanceLevel(Number(e.target.value))}>
+                    {levels.map((l, i) => <option key={l} value={i}>{i} · {l}</option>)}
+                  </select>
+                </label>
+                <label className="field-label">Agent
+                  <select className="field-select mt-1.5" value={agent} onChange={e => setAgent(e.target.value)}>
+                    {agents.map(a => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="text-[13px] text-muted-foreground">Enhancement uses a configured AI provider or local coding agent.</p>
+            </OptionGroup>
+            <OptionGroup title="Workflows" icon={WorkflowIcon} value={workflows.length ? workflows.join(', ') : 'None'}>
+              <WorkflowPicker presets={presets} selected={workflows} onChange={setWorkflows} />
+            </OptionGroup>
+            <OptionGroup title="Package formats" icon={Package} value={targets.length ? targets.length + ' selected' : 'Build only'}>
+              <TargetPicker available={settings.capabilities.targets} selected={targets} onChange={setTargets} />
+              {targets.length > 0 && <div className="border-t pt-2">
+                <Choice checked={chunkForRag} onChange={setChunkForRag}>Split content into chunks for RAG</Choice>
+                {chunkForRag && <div className="mt-2 grid grid-cols-2 gap-3">
+                  <NumberField label="Chunk tokens" min={1} max={1000000} value={chunkTokens} onChange={setChunkTokens} />
+                  <NumberField label="Chunk overlap" min={0} max={1000000} value={chunkOverlap} onChange={setChunkOverlap} />
+                </div>}
+              </div>}
+            </OptionGroup>
+            <OptionGroup title="Advanced" icon={SlidersHorizontal}
+              value={local ? preset[0].toUpperCase() + preset.slice(1) : index ? 'Search index on' : 'Search index off'}>
+              {local && <label className="field-label">Analysis preset
+                <select className="field-select mt-1.5" value={preset} onChange={e => setPreset(e.target.value)}>
+                  <option value="quick">Quick · File map</option>
+                  <option value="standard">Standard · APIs, dependencies and tests</option>
+                  <option value="comprehensive">Comprehensive · Includes how-to guides</option>
+                </select>
+              </label>}
+              <Choice checked={index} onChange={setIndex}>Include a portable SQLite search index and search script</Choice>
+              {hasWeb && <div className="space-y-3 border-t pt-4">
+                <h3 className="font-medium">Website crawling</h3>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <NumberField label="Maximum pages" min={1} max={1000000} value={maxPages} onChange={setMaxPages} placeholder="Default" />
+                  <NumberField label="Rate limit in seconds" min={0} step="any" value={rateLimit} onChange={setRateLimit} />
+                  {!multi && <NumberField label="Workers" min={1} max={10} value={workers} onChange={setWorkers} />}
+                </div>
+                {!multi && <div>
+                  <Choice checked={asyncMode} onChange={setAsyncMode}>Use asynchronous requests</Choice>
+                  <Choice checked={fresh} onChange={checked => { setFresh(checked); if (checked) setResume(false); }}>Start fresh</Choice>
+                  <Choice checked={resume} onChange={checked => { setResume(checked); if (checked) setFresh(false); }}>Resume a checkpoint</Choice>
+                </div>}
+              </div>}
+              {local && <fieldset>
+                <legend className="field-label">Skip local analysis steps</legend>
+                <div className="grid gap-x-4 sm:grid-cols-2">
+                  {Object.entries(analysisSkips).map(([flag, label]) => <Choice key={flag} checked={localSkips.includes(flag)}
+                    onChange={v => setLocalSkips(v ? [...localSkips, flag] : localSkips.filter(f => f !== flag))}>{label}</Choice>)}
+                </div>
+              </fieldset>}
+              {(multi || types.includes('config')) && <div className="space-y-2 border-t pt-4">
+                <label className="field-label">Merge strategy
+                  <select className="field-select mt-1.5" value={mergeMode} onChange={e => setMergeMode(e.target.value)}>
+                    <option value="rule-based">Rule-based</option><option value="claude-enhanced">Claude-enhanced</option>
+                  </select>
+                </label>
+                <Choice checked={skipCodebase} onChange={setSkipCodebase}>Skip code analysis for GitHub sources</Choice>
+              </div>}
+            </OptionGroup>
+          </Panel>
+        </div>
       </div>
-    </div>
-  );
-}
-
-function StepTitle({ n, t, s }: { n: string; t: string; s: string }) {
-  return (
-    <div>
-      <div className="font-mono-hud text-[10px] text-primary/70 tracking-[0.3em]">STEP {n}</div>
-      <h3 className="mt-1 text-lg font-bold">{t}</h3>
-      <p className="text-xs text-muted-foreground">{s}</p>
-    </div>
-  );
-}
-
-function FL({ children }: { children: React.ReactNode }) {
-  return <label className="font-mono-hud text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-2">{children}</label>;
-}
-
-function Flag({ children }: { children: React.ReactNode }) {
-  return <span className="rounded bg-primary/10 px-1 py-px font-mono-hud text-[9px] normal-case tracking-normal text-primary/80">{children}</span>;
-}
-
-function Toggle({ label, flag, v, set }: { label: string; flag: string; v: boolean; set: (b: boolean) => void }) {
-  return (
-    <label className="flex items-center gap-2.5 font-mono-hud text-[11px] text-foreground/80 cursor-pointer select-none">
-      <Switch checked={v} onCheckedChange={set} className="scale-90" />
-      {label} <Flag>{flag}</Flag>
-    </label>
-  );
-}
-
-function SpecRow({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-border/50 pb-1.5">
-      <span className="uppercase tracking-widest shrink-0">{k}</span>
-      <span className="text-foreground/80 truncate" title={v}>{v}</span>
-    </div>
+    </form>
   );
 }

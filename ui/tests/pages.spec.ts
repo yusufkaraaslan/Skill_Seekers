@@ -94,8 +94,6 @@ test('editor loads full content and preserves a conflicted draft', async ({ page
 });
 
 test('sidebar navigation confirms before discarding an unsaved SKILL.md draft', async ({ page }) => {
-  // BrowserRouter has no useBlocker: without the store's confirmLeave() guard
-  // a click on the sidebar silently drops the draft.
   await page.goto('/skills/sk-1');
   await page.getByRole('tab', { name: 'SKILL.md' }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -269,3 +267,76 @@ for (const width of [390, 768]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('skill menus distinguish viewing a file from opening an editor', async ({ page }) => {
+  for (const [start, action] of [['/skills', 'View SKILL.md'], ['/', 'Edit']]) {
+    await page.goto(start);
+    await page.getByRole('button', { name: 'Actions for react-docs' }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'SKILL.md' })).toHaveAttribute('aria-selected', 'true');
+    if (action === 'Edit') {
+      await expect(page.getByRole('textbox', { name: 'SKILL.md content' })).toHaveValue('# react-docs\nEND');
+    } else {
+      await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+      await expect(page.locator('pre')).toContainText('react-docs');
+    }
+  }
+});
+
+test('workspace search respects unsaved changes and can open an exact result', async ({ page }) => {
+  await page.goto('/');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('react-docs');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Edit SKILL.md' }).click();
+  const editor = page.getByRole('textbox', { name: 'SKILL.md content' });
+  await editor.fill('Uncommitted changes');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('Settings');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveValue('Uncommitted changes');
+});
+
+test('job links identify a built skill by ID and expose the useful worker error', async ({ page }) => {
+  const jobs = [
+    { id: 'one', type: 'create', label: 'react-docs', status: 'done', log: [], meta: { skillId: 'sk-1' } },
+    { id: 'two', type: 'create', label: 'react-docs', status: 'done', log: [], meta: { preview: true } },
+    { id: 'three', type: 'create', label: 'other', status: 'failed', error: 'exit code 2', log: ['ValueError: Invalid source path', 'failed (exit code 2)'] },
+  ].map(j => ({ ...j, detail: 'Build only', startedAt: '2026-01-10 10:00:00', progress: 100 }));
+  await page.route('**/api/overview', route => route.fulfill({ json: { ...payloads['/api/overview'] as object, jobs } }));
+  await page.goto('/jobs');
+  await expect(page.getByRole('alert')).toHaveText('ValueError: Invalid source path');
+  await expect(page.getByRole('button', { name: 'Open skill' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Open skill' }).click();
+  await expect(page).toHaveURL(/\/skills\/sk-1$/);
+});
+
+test('filtering workflows and adding one keeps previously selected presets', async ({ page }) => {
+  await page.goto('/workflows');
+  await page.evaluate(() => sessionStorage.setItem('seeker.create./ws.workflows', '["other"]'));
+  const search = page.getByRole('searchbox', { name: 'Search workflows' });
+  await search.fill('missing-workflow');
+  await expect(page.getByText('No matching workflows')).toBeVisible();
+  await search.fill('balanced');
+  await page.getByRole('row', { name: /default/ }).click();
+  await page.getByRole('button', { name: 'Use in Create' }).click();
+  await expect(page.getByText('other, default', { exact: true })).toBeVisible();
+});
+
+test('browser Back preserves the editor when discard is declined', async ({ page }) => {
+  await page.goto('/skills');
+  await page.getByRole('button', { name: 'react-docs', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit SKILL.md' }).click();
+  const editor = page.getByRole('textbox', { name: 'SKILL.md content' });
+  await editor.fill('Local changes');
+  const question = page.waitForEvent('dialog', { timeout: 3000 });
+  await page.evaluate(() => history.back());
+  await (await question).dismiss();
+  await expect(editor).toHaveValue('Local changes');
+  await expect(page).toHaveURL(/\/skills\/sk-1$/);
+  page.once('dialog', d => d.accept());
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/skills$/);
+});

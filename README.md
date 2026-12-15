@@ -1,434 +1,261 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="Skill Seekers" width="200"/>
+  <img src="docs/assets/logo.png" alt="Skill Seekers" width="116"/>
 </p>
 
 # Skill Seekers
 
+**Turn documentation, repositories, and files into reusable skills for AI agents.** Each skill starts with a `SKILL.md` guide that points to the relevant examples, API details, and source material. Build it once, then edit it locally, install it in a project, or export it for retrieval.
+
+[![PyPI](https://img.shields.io/pypi/v/skill-seekers)](https://pypi.org/project/skill-seekers/)
+[![Python](https://img.shields.io/pypi/pyversions/skill-seekers)](https://pypi.org/project/skill-seekers/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
+[![Downloads](https://img.shields.io/pypi/dm/skill-seekers)](https://pepy.tech/projects/skill-seekers)
+[![License](https://img.shields.io/github/license/yusufkaraaslan/Skill_Seekers)](LICENSE)
+
 English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Português](README.pt-BR.md) | [Türkçe](README.tr.md) | [العربية](README.ar.md) | [हिन्दी](README.hi.md) | [Русский](README.ru.md)
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
-[![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
-[![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
-[![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
-[![GitHub Repo stars](https://img.shields.io/github/stars/yusufkaraaslan/Skill_Seekers?style=social)](https://github.com/yusufkaraaslan/Skill_Seekers)
-[![PyPI Downloads](https://static.pepy.tech/personalized-badge/skill-seekers?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/skill-seekers)
+[Quick start](#quick-start) · [Developer workspace](#developer-workspace) · [CLI reference](docs/reference/CLI_REFERENCE.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-<a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+## Quick start
 
-**🧠 The data layer for AI systems.** Skill Seekers turns documentation sites, GitHub repos, PDFs, videos, notebooks, wikis, and more — **18 source types** — into structured knowledge assets, ready to power AI Skills (Claude, Gemini, OpenAI), RAG pipelines (LangChain, LlamaIndex, Pinecone), and AI coding assistants (Cursor, Windsurf, Cline). Prepare once, export to **22 targets**.
+Use Python 3.10 or later in a virtual environment. To open the local web app, install the published package with the `ui` extra.
 
-## 💛 Sponsors
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+For the CLI alone, use `python -m pip install skill-seekers`. This example reads up to ten pages from the Django docs and skips AI enhancement. You can also [work entirely with local files](#look-up-a-passage-or-build-a-skill).
+
+```bash
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
+skill-seekers package output/django --target claude
+```
+
+Open `output/django/SKILL.md` to review the guide. The package is `output/django.zip`. Uploading is a separate step.
+
+> **New on this branch** — The redesigned workspace, `context`, `create --install-to`, and `create --json` are [unreleased](CHANGELOG.md#unreleased). Follow the [source setup](#run-the-latest-code-from-source) to try them. Release wheels include the UI built for that version.
+
+## Developer workspace
+
+[![Skill Seekers workspace with a source field, recent skills, running jobs, and local agents](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
+*The local workspace with sample projects.* [Create screen](docs/assets/workspace-create.png) · [Mobile view](docs/assets/workspace-mobile.png) · [Workspace guide](docs/guides/WEB_UI.md)
+
+Launch `skill-seekers ui` from your project. It opens [localhost on port 8770](http://127.0.0.1:8770). The current directory is the workspace root. Use `--root ./my-project` to select another folder or `--no-browser` to start the server without opening a tab.
+
+1. **Start with a source.** Paste a URL, `owner/repo`, or a local path into **Overview**. Choose **Continue** to see the detected type, suggested name, and output path. You can combine several sources in one skill.
+2. **Review the build.** New drafts have AI enhancement and packaging off. Add an index, workflows, or export formats as needed. **Preview only** shows the plan in **Jobs** without fetching the source or writing a skill.
+3. **Follow the job.** Read the live log, download packages, or open the completed skill. Previewing keeps your draft in the current browser tab.
+4. **Find and edit.** Press **Ctrl+K** or **⌘K** to jump to a skill or page. Filter by project, quality, or installed agent, then edit `SKILL.md` and review its references.
+
+### Run the latest code from source
+
+Use Git and Node.js 22.12+ for this setup. If you already have a checkout, start with the install command in the repository root.
+
+```bash
+git clone https://github.com/yusufkaraaslan/Skill_Seekers.git
+cd Skill_Seekers
+python -m pip install -e ".[ui]"
+npm --prefix ui ci
+npm --prefix ui run build
+skill-seekers ui
+```
+
+For CLI-only development, `python -m pip install -e .` is enough. The web UI is in beta. Its [API and local state](docs/guides/WEB_UI.md) may change between minor releases.
+
+## Look up a passage or build a skill
+
+### Ask one question about local Markdown
+
+Try this from the checkout. It searches the same guides linked from this README.
+
+```bash
+skill-seekers context ./docs/guides "How do I preview a skill build?" --limit 1 --max-chars 460
+```
+
+The result cites `WEB_UI.md#start-with-a-source` and includes the instructions for **Preview only**. The command reads the current files, runs no AI model or skill scripts, and saves no index. It also accepts a Markdown file or an existing skill directory. Add `--json` for an agent or script.
+
+### Keep the references searchable
+
+For a task you repeat, bundle the guide and its references with a portable SQLite index.
+
+```bash
+skill-seekers create ./docs/guides --name workspace-guides --enhance-level 0 --index
+python output/workspace-guides/scripts/search.py "preview a skill build" --context --limit 1
+```
+
+```text
+output/workspace-guides/
+├── SKILL.md          Entry point for the agent
+├── references/       Source material organized by topic
+└── scripts/          Added by --index
+    ├── index.db      SQLite snapshot of the references
+    └── search.py     Standalone search using Python's standard library
+```
+
+Use `--context` for cited excerpts or omit it for keyword matches. Rebuild the index when your sources change. [Search and indexing guide](docs/features/SKILL_SEARCH_INDEX.md) · [When a skill is worth creating](docs/strategy/SKILL_WORKFLOW_REVIEW.md)
+
+### Install a project copy
+
+Run from the root of the project that will use the skill. Preview the destination before copying.
+
+```bash
+skill-seekers install-agent output/workspace-guides --agent codex --dry-run
+skill-seekers install-agent output/workspace-guides --agent codex
+```
+
+This copies the skill into `.agents/skills/workspace-guides/`. Invoke it as `$workspace-guides` in Codex. To build and install in one command, add `--install-to codex` to `create`. An existing copy is protected. Review it before using `install-agent --force` to replace it.
+
+To teach Codex the [Skill Seekers workflow](skills/skill-seekers/SKILL.md) itself, run `skill-seekers install-agent skills/skill-seekers --agent codex` from this checkout and invoke `$skill-seekers`.
+
+| Option | What it controls |
+| --- | --- |
+| `create --agent codex --enhance-level 1` | Ask Codex to edit the entry point during the build |
+| `create --install-to codex` | Copy the finished skill to the current project |
+| `create --json` | Report the build, index, installation paths, and warnings for scripts |
+
+<details>
+<summary>CLI installation destinations</summary>
+
+| Agent flag | Destination | Scope |
+| --- | --- | --- |
+| `codex` | `.agents/skills/` | Project |
+| `cursor` | `.cursor/skills/` | Project |
+| `vscode`, `copilot` | `.github/skills/` | Project |
+| `roo` | `.roo/skills/` | Project |
+| `cline` | `.cline/skills/` | Project |
+| `bolt` | `.bolt/skills/` | Project |
+| `kilo` | `.kilo/skills/` | Project |
+| `bob` | `.bob/skills/` | Project |
+| `claude` | `~/.claude/skills/` | Global |
+| `amp` | `~/.amp/skills/` | Global |
+| `goose` | `~/.config/goose/skills/` | Global |
+| `opencode` | `~/.opencode/skills/` | Global |
+| `letta` | `~/.letta/skills/` | Global |
+| `aide` | `~/.aide/skills/` | Global |
+| `windsurf` | `~/.windsurf/skills/` | Global |
+| `neovate` | `~/.neovate/skills/` | Global |
+| `aider` | `~/.aider/skills/` | Global |
+| `continue` | `~/.continue/skills/` | Global |
+| `kimi-code` | `~/.kimi/skills/` | Global |
+
+`install-agent --agent all` tries every registered destination, including global directories. The web app's **Install to CLI** action uses the [detected CLI locations](docs/guides/WEB_UI.md#install-organize-and-recover).
+
+</details>
+
+## Sources and build options
+
+Use `detect` to check how a source will be interpreted before you start a build. In this example, `detect` identifies a GitHub repository from its owner and name.
+
+```bash
+skill-seekers detect facebook/react --json
+skill-seekers create facebook/react --enhance-level 0
+```
+
+| Source | Example input for `skill-seekers create` |
+| --- | --- |
+| Documentation, GitHub, local code | `https://docs.djangoproject.com/`, `facebook/react`, `./my-project` |
+| Documents, ebooks, slides | `manual.pdf`, `report.docx`, `book.epub`, `slides.pptx` |
+| Notebooks and API specs | `analysis.ipynb`, `openapi.yaml` |
+| Offline pages and feeds | `index.html`, `guide.adoc`, `feed.rss`, `curl.1` |
+| Video | `--video-file ./demo.mp4` or `--video-url URL` |
+| Confluence, Notion, Slack or Discord | `--conf-export-path ./wiki`, `--notion-export-path ./pages`, `--chat-export-path ./chat` |
+| Multiple sources | A [unified JSON config](docs/features/UNIFIED_SCRAPING.md) or **Add source** in the workspace |
+
+Choose `--preset quick` for a local file map, `standard` for API references, dependencies and tests, or `comprehensive` for deeper analysis and how-to guides. The preset and AI level are independent. For source-specific options, run `skill-seekers create --help-local`, `--help-web`, or `--help-all`.
+
+<details>
+<summary>Optional dependencies and AI workflows</summary>
+
+Install only the extras you need, for example `python -m pip install "skill-seekers[docx,epub]"`.
+
+| Extra | Adds |
+| --- | --- |
+| `ui`, `mcp` | Local web workspace or Model Context Protocol server |
+| `docx`, `epub`, `jupyter`, `pptx`, `asciidoc` | Document readers |
+| `confluence`, `notion`, `rss`, `chat` | Wiki, feed and chat imports |
+| `video`, `video-full` | Transcripts and metadata, or additional transcription and visual processing |
+| `browser` | Browser rendering for JavaScript sites |
+| `all-llms` | Optional model provider SDKs |
+| `rag-upload`, `all-cloud` | Vector database uploads or cloud storage clients |
+
+The CLI normally defaults to enhancement level 2. Use `--enhance-level 0` to skip standard AI enhancement. Selected workflows can still call an agent. Local AI clients may use your provider subscription or credits.
+
+- `skill-seekers scan ./my-project --out ./configs/scanned` asks an agent to identify frameworks and prepare [project configs](docs/getting-started/05-scan-a-project.md).
+- `skill-seekers enhance output/django --agent codex` asks Codex to improve an existing skill.
+- `skill-seekers workflows --help` shows how to inspect and apply [workflow presets](docs/user-guide/05-workflows.md).
+
+See the [installation guide](docs/getting-started/01-installation.md), [video guide](docs/VIDEO_GUIDE.md), and [enhancement modes](docs/features/ENHANCEMENT_MODES.md).
+
+</details>
+
+## Export and integrate
+
+`package` reads an existing skill directory. You can produce several formats from the same build without fetching the source again.
+
+```bash
+skill-seekers package output/django --target claude
+skill-seekers package output/django --target langchain
+skill-seekers package output/django --target llama-index
+```
+
+These commands write `django.zip`, `django-langchain.json`, and `django-llama-index.json` under `output/`. The web workspace keeps its packages in per-format folders under `output/_packages/` by default.
+
+<details>
+<summary>All 23 package targets</summary>
+
+| Use | Values for `--target` |
+| --- | --- |
+| Agents and model providers | `claude`, `gemini`, `openai`, `minimax`, `opencode`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `together`, `fireworks` |
+| Documents and developer tools | `markdown`, `atlas`, `ibm-bob` |
+| Retrieval frameworks | `langchain`, `llama-index`, `haystack` |
+| Vector stores and indexes | `chroma`, `faiss`, `weaviate`, `qdrant`, `pinecone` |
+
+Available targets depend on installed dependencies. For remote uploads, see the [upload guide](docs/guides/UPLOAD_GUIDE.md). OpenAI uploads return a [vector store ID for Responses API file search](docs/integrations/OPENAI_INTEGRATION.md#step-5-ask-a-question-using-the-responses-api).
+
+</details>
+
+### Connect an MCP client
+
+Install the server and configure your client to launch the Python module over stdio.
+
+```bash
+python -m pip install "skill-seekers[mcp]"
+python -m skill_seekers.mcp.server_fastmcp
+```
+
+For a local HTTP server, append `--http --port 8765` to the module command. The workspace shows tools and connection details under **Environment**. [MCP setup](docs/guides/MCP_SETUP.md) · [Tool reference](docs/reference/MCP_REFERENCE.md) · [HTTP transport](docs/guides/HTTP_TRANSPORT.md)
+
+## Documentation and help
+
+| Task | Guide |
+| --- | --- |
+| Build a first skill | [Quick start](docs/getting-started/02-quick-start.md) · [Core concepts](docs/user-guide/01-core-concepts.md) |
+| Choose a source | [Scraping guide](docs/user-guide/02-scraping.md) · [Config format](docs/reference/CONFIG_FORMAT.md) · [Large collections](docs/reference/LARGE_DOCUMENTATION.md) |
+| Improve the result | [AI enhancement](docs/user-guide/03-enhancement.md) · [Workflows](docs/user-guide/05-workflows.md) |
+| Integrate with an application | [Packaging](docs/user-guide/04-packaging.md) · [LangChain](docs/integrations/LANGCHAIN.md) · [RAG pipelines](docs/integrations/RAG_PIPELINES.md) |
+| Diagnose a problem | [Troubleshooting](docs/user-guide/06-troubleshooting.md) · [Environment variables](docs/reference/ENVIRONMENT_VARIABLES.md) |
+| Extend Skill Seekers | [Architecture](docs/UML_ARCHITECTURE.md) · [API reference](docs/reference/API_REFERENCE.md) · [Contributing](CONTRIBUTING.md) |
+
+Run `skill-seekers doctor` to check your installation or `skill-seekers doctor --json` for a machine-readable report. For changes by version, see the [changelog](CHANGELOG.md) and [releases](https://github.com/yusufkaraaslan/Skill_Seekers/releases).
+
+## Community
+
+[Website](https://skillseekersweb.com/) · [Discussions](https://github.com/yusufkaraaslan/Skill_Seekers/discussions) · [Issues](https://github.com/yusufkaraaslan/Skill_Seekers/issues) · [Project board](https://github.com/users/yusufkaraaslan/projects/2)
+
+Related projects include the [community configs](https://github.com/yusufkaraaslan/skill-seekers-configs), [GitHub Action](https://github.com/yusufkaraaslan/skill-seekers-action), [Claude Code plugin](https://github.com/yusufkaraaslan/skill-seekers-plugin), [Homebrew tap](https://github.com/yusufkaraaslan/homebrew-skill-seekers), and [documentation website](https://github.com/yusufkaraaslan/skillseekersweb).
+
+[Trendshift listing](https://trendshift.io/repositories/18329) · [MseeP security assessment](https://mseep.ai/app/yusufkaraaslan-skill-seekers)
+
+## Sponsors
 
 <!-- SPONSORS:START -->
 
 <!-- SPONSORS:END -->
 
-**[Become a sponsor](SPONSORSHIP.md)** · [GitHub Sponsors](https://github.com/sponsors/yusufkaraaslan)
+[Become a sponsor](SPONSORSHIP.md) · [GitHub Sponsors](https://github.com/sponsors/yusufkaraaslan)
 
----
+## License
 
-## 🚀 Quick Start
-
-```bash
-# 1. Install
-pip install skill-seekers
-
-# 2. Create a skill from any source
-skill-seekers create https://docs.djangoproject.com/
-
-# Optional: preview how a source will be detected without creating anything
-skill-seekers detect https://docs.djangoproject.com/ --json
-
-# 3. Package it for your AI platform
-skill-seekers package output/django --target claude
-```
-
-You now have `output/django-claude.zip`, ready to use.
-
-```bash
-# Pick a different AI agent for enhancement (default: claude)
-skill-seekers create https://docs.djangoproject.com/ --agent kimi
-skill-seekers create https://docs.djangoproject.com/ --agent-cmd "my-custom-agent run"
-```
-
-### 🛰️ AI-driven project scan
-
-Point `scan` at a project and an AI agent reads its manifests, README, Dockerfile/CI and sampled source imports — then emits one config per detected framework, plus a `<project>-codebase.json` for your own code:
-
-```bash
-skill-seekers scan ./my-react-app --out ./configs/scanned/
-# → react.json, vite.json, tailwind.json, jest.json, my-react-app-codebase.json
-
-skill-seekers create ./configs/scanned/react.json
-```
-
-If a detection has no existing preset, the AI generates a fresh config; on exit you can optionally publish it back to the [community registry](https://github.com/yusufkaraaslan/skill-seekers-configs).
-
-### All 18 source types
-
-```bash
-skill-seekers create facebook/react            # GitHub repository
-skill-seekers create ./my-project              # Local codebase
-skill-seekers create manual.pdf                # PDF
-skill-seekers create report.docx               # Word
-skill-seekers create book.epub                 # EPUB
-skill-seekers create notebook.ipynb            # Jupyter
-skill-seekers create openapi.yaml              # OpenAPI/Swagger
-skill-seekers create presentation.pptx         # PowerPoint
-skill-seekers create guide.adoc                # AsciiDoc
-skill-seekers create page.html                 # Local HTML (or a whole dir)
-skill-seekers create feed.rss                  # RSS/Atom
-skill-seekers create curl.1                    # Man page
-
-# Video (YouTube, Vimeo, or local — needs skill-seekers[video])
-skill-seekers create --video-url https://www.youtube.com/watch?v=... --name mytutorial
-skill-seekers create --setup                   # auto-install GPU-aware visual deps
-
-skill-seekers create --space-key TEAM --name wiki               # Confluence
-skill-seekers create --database-id ... --name docs              # Notion
-skill-seekers create --chat-export-path ./slack-export --name team-chat  # Slack/Discord
-```
-
-See the [Scraping Guide](docs/user-guide/02-scraping.md) for every source type and its options.
-
----
-
-## 📦 Installation
-
-```bash
-pip install skill-seekers              # Core: scraping, GitHub, PDF, packaging
-pip install skill-seekers[all-llms]    # + every LLM platform
-pip install skill-seekers[mcp]         # + MCP server
-pip install skill-seekers[all]         # Everything
-```
-
-**Not sure what you need?** Run the wizard: `skill-seekers-setup`
-
-<details>
-<summary><b>All installation extras</b></summary>
-
-| Install | Adds |
-|---------|------|
-| `skill-seekers[gemini]` | Google Gemini support |
-| `skill-seekers[openai]` | OpenAI ChatGPT support |
-| `skill-seekers[all-llms]` | All LLM platforms |
-| `skill-seekers[mcp]` | MCP server for Claude Code, Cursor, etc. |
-| `skill-seekers[video]` | YouTube/Vimeo transcript & metadata extraction |
-| `skill-seekers[video-full]` | + Whisper transcription & visual frame extraction |
-| `skill-seekers[jupyter]` | Jupyter Notebook support |
-| `skill-seekers[pptx]` | PowerPoint support |
-| `skill-seekers[confluence]` | Confluence wiki support |
-| `skill-seekers[notion]` | Notion pages support |
-| `skill-seekers[rss]` | RSS/Atom feed support |
-| `skill-seekers[chat]` | Slack/Discord chat export support |
-| `skill-seekers[asciidoc]` | AsciiDoc support |
-| `skill-seekers[all]` | Everything |
-
-> **Video visual deps (GPU-aware):** after installing `skill-seekers[video-full]`, run `skill-seekers create --setup` to auto-detect your GPU and install the matching PyTorch variant + easyocr.
-
-</details>
-
-**Prerequisites:** Python 3.10+, Git. New here? → **[Bulletproof Quick Start](docs/getting-started/BULLETPROOF_QUICKSTART.md)** 🎯
-
----
-
-## 📚 Documentation
-
-| I want to... | Read this |
-|--------------|-----------|
-| **Get started quickly** | [Quick Start](docs/getting-started/02-quick-start.md) — 3 commands to your first skill |
-| **Understand the concepts** | [Core Concepts](docs/user-guide/01-core-concepts.md) |
-| **Scrape sources** | [Scraping Guide](docs/user-guide/02-scraping.md) — all 18 source types |
-| **Enhance skills with AI** | [Enhancement Guide](docs/user-guide/03-enhancement.md) · [Enhancement Modes](docs/features/ENHANCEMENT_MODES.md) |
-| **Export skills** | [Packaging Guide](docs/user-guide/04-packaging.md) |
-| **Build workflows** | [Workflows](docs/user-guide/05-workflows.md) |
-| **Look up a command** | [CLI Reference](docs/reference/CLI_REFERENCE.md) — all 19 commands |
-| **Configure** | [Config Format](docs/reference/CONFIG_FORMAT.md) · [Environment Variables](docs/reference/ENVIRONMENT_VARIABLES.md) |
-| **Set up MCP** | [MCP Setup](docs/guides/MCP_SETUP.md) · [MCP Reference](docs/reference/MCP_REFERENCE.md) |
-| **Integrate with RAG / IDEs** | [LangChain](docs/integrations/LANGCHAIN.md) · [RAG Pipelines](docs/integrations/RAG_PIPELINES.md) · [Cursor](docs/integrations/CURSOR.md) · [Windsurf](docs/integrations/WINDSURF.md) · [Cline](docs/integrations/CLINE.md) |
-| **Handle huge doc sets** | [Large Documentation](docs/reference/LARGE_DOCUMENTATION.md) — 10K–40K+ pages |
-| **Understand the architecture** | [UML Architecture](docs/UML_ARCHITECTURE.md) — 14 diagrams |
-| **Fix a problem** | [Troubleshooting](docs/user-guide/06-troubleshooting.md) |
-
-**Complete documentation index:** [docs/README.md](docs/README.md)
-
----
-
-## 🎯 What you get
-
-| Use case | Output | Powers |
-|----------|--------|--------|
-| **AI Skills** | Comprehensive `SKILL.md` + reference files | Claude Code, Gemini, GPT |
-| **RAG pipelines** | Chunked documents with rich metadata | LangChain, LlamaIndex, Haystack |
-| **Vector databases** | Pre-formatted data ready for upsert | Pinecone, Chroma, Weaviate, FAISS, Qdrant |
-| **AI coding assistants** | Context files your IDE AI reads automatically | Cursor, Windsurf, Cline, Continue.dev |
-
-### Export targets (22)
-
-```bash
-skill-seekers package output/react --target claude      # → Claude Skill (ZIP + YAML)
-skill-seekers package output/react --target langchain   # → LangChain Documents
-skill-seekers package output/react --target llama-index # → LlamaIndex TextNodes
-skill-seekers package output/react --target ibm-bob     # → IBM Bob skill directory
-```
-
-**LLM platforms (13):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `together` · `fireworks` · `markdown`
-**RAG & vector (8):** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
-**Other (2):** `atlas` · `ibm-bob`
-
-See the [Feature Matrix](docs/reference/FEATURE_MATRIX.md) for per-platform support details.
-
-### Why it matters
-
-- ⚡ **99% faster** — days of manual data prep → 15–45 minutes
-- 🎯 **Real skill quality** — 500+ line `SKILL.md` files with examples, patterns, and guides
-- 📊 **RAG-ready chunks** — smart chunking preserves code blocks and context
-- 🔄 **Multi-source** — combine docs + GitHub + PDFs + videos into one knowledge asset
-- 🌐 **One prep, every target** — export to 22 targets without re-scraping
-- ✅ **Battle-tested** — 3,900+ tests, 68 workflow presets, production-ready
-
----
-
-## ✨ Key capabilities
-
-<details>
-<summary><b>Documentation scraping</b> — SPA discovery, llms.txt, smart categorization</summary>
-
-Three-layer discovery for JavaScript SPA sites (`sitemap.xml` → `llms.txt` → headless browser rendering), automatic `llms.txt` detection (10× faster when present), smart topic categorization, and a lenient HTML parser fallback so broken markup still scrapes.
-
-→ [Scraping Guide](docs/user-guide/02-scraping.md) · [llms.txt Support](docs/reference/LLMS_TXT_SUPPORT.md)
-</details>
-
-<details>
-<summary><b>GitHub & codebase analysis (C3.x)</b> — AST parsing, pattern detection, how-to guides</summary>
-
-Three-stream architecture: code analysis (AST, design patterns, tests), documentation (README, `docs/`, wiki), and community (issues, PRs, metadata). The C3.x pipeline adds 10 GoF pattern detectors across 9 languages, usage examples extracted from tests, AI-written how-to guides, config extraction, and architecture overviews.
-
-```bash
-skill-seekers create ./my-project --preset quick          # 1–2 min, surface level
-skill-seekers create ./my-project --preset standard       # balanced (default)
-skill-seekers create ./my-project --preset comprehensive  # deep, exhaustive
-```
-
-→ [Pattern Detection](docs/features/PATTERN_DETECTION.md) · [How-To Guides](docs/features/HOW_TO_GUIDES.md) · [Test Example Extraction](docs/features/TEST_EXAMPLE_EXTRACTION.md)
-</details>
-
-<details>
-<summary><b>AI enhancement</b> — API or local agents, 68 workflow presets</summary>
-
-Every AI call runs through one transport, in **API mode** (Anthropic, Google Gemini, OpenAI, Moonshot/Kimi, MiniMax) or **LOCAL mode** (Claude Code, Kimi Code, Codex, Copilot, OpenCode, custom agents — no API costs). Control depth with `--enhance-level 0-3` and pick an agent with `--agent`.
-
-→ [Enhancement Guide](docs/user-guide/03-enhancement.md) · [Enhancement Modes](docs/features/ENHANCEMENT_MODES.md) · [Multi-Agent Setup](docs/guides/MULTI_AGENT_SETUP.md)
-</details>
-
-<details>
-<summary><b>Unified multi-source scraping</b> — combine many sources into one skill</summary>
-
-One config can pull documentation, GitHub, PDFs, videos, and more into a single knowledge asset, with conflict detection and pairwise synthesis across sources.
-
-→ [Unified Scraping](docs/features/UNIFIED_SCRAPING.md)
-</details>
-
-<details>
-<summary><b>Search index inside the skill</b> — query before you read (opt-in)</summary>
-
-`skill-seekers create <source> --index` adds a stdlib-only `scripts/search.py` and a SQLite FTS5 index over the generated references, so an agent can find the right `file#anchor` before reading a large Markdown file wholesale. Off by default; the Markdown is untouched.
-
-→ [Skill Search Index](docs/features/SKILL_SEARCH_INDEX.md)
-</details>
-
-<details>
-<summary><b>Video extraction</b> — transcripts, frames, on-screen code</summary>
-
-YouTube, Vimeo, and local files. Three-tier transcript fallback (subtitles → YouTube transcript API → local Whisper), plus optional visual extraction that OCRs on-screen code from sampled frames.
-
-→ [Video Guide](docs/VIDEO_GUIDE.md)
-</details>
-
-<details>
-<summary><b>Quality, sync & scale</b></summary>
-
-Quality scoring with a gate (`skill-seekers quality output/react/ --threshold 7`) or JSON stdout (`skill-seekers quality output/react/ --json`), provisional English readability metrics (informational — they never affect the score), doc-change detection with scheduled re-scrapes and notifications, streaming ingestion for very large doc sets, and incremental updates.
-
-→ [Large Documentation](docs/reference/LARGE_DOCUMENTATION.md) · [Code Quality](docs/reference/CODE_QUALITY.md)
-</details>
-
----
-
-## 🔌 MCP Integration (40 tools)
-
-Skill Seekers ships an MCP server for Claude Code, Cursor, Windsurf, VS Code + Cline, and IntelliJ IDEA.
-
-```bash
-# stdio mode (Claude Code, VS Code + Cline)
-python -m skill_seekers.mcp.server_fastmcp
-
-# HTTP mode (Cursor, Windsurf, IntelliJ)
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
-```
-
-Then just ask your assistant: *"Package and upload the React skill."*
-
-→ [MCP Setup](docs/guides/MCP_SETUP.md) · [MCP Reference](docs/reference/MCP_REFERENCE.md) · [HTTP Transport](docs/guides/HTTP_TRANSPORT.md)
-
----
-
-## 🤖 Installing to AI agents
-
-Skills install automatically into **19 AI coding agents**:
-
-```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # every detected agent
-skill-seekers install-agent output/react/ --agent cursor --dry-run
-```
-
-| Agent | Path | Scope |
-|-------|------|-------|
-| Claude Code | `~/.claude/skills/` | Global |
-| Cursor | `.cursor/skills/` | Project |
-| VS Code / Copilot | `.github/skills/` | Project |
-| Amp | `~/.amp/skills/` | Global |
-| Goose | `~/.config/goose/skills/` | Global |
-| OpenCode | `~/.opencode/skills/` | Global |
-| Letta | `~/.letta/skills/` | Global |
-| Aide | `~/.aide/skills/` | Global |
-| Windsurf | `~/.windsurf/skills/` | Global |
-| Neovate | `~/.neovate/skills/` | Global |
-| Roo Code | `.roo/skills/` | Project |
-| Cline | `.cline/skills/` | Project |
-| Aider | `~/.aider/skills/` | Global |
-| Bolt | `.bolt/skills/` | Project |
-| Kilo Code | `.kilo/skills/` | Project |
-| Continue | `~/.continue/skills/` | Global |
-| Kimi Code | `~/.kimi/skills/` | Global |
-| IBM Bob | `.bob/skills/` | Project |
-
-### Uploading to Claude
-
-```bash
-export ANTHROPIC_API_KEY=sk-ant-...
-skill-seekers package output/react/ --upload   # package + upload
-skill-seekers upload output/react.zip          # upload an existing zip
-```
-
-No API key? Package it and upload `output/react.zip` manually at [claude.ai/skills](https://claude.ai/skills).
-
-→ [Upload Guide](docs/guides/UPLOAD_GUIDE.md)
-
----
-
-## ⚙️ How it works
-
-```mermaid
-graph LR
-    A[Documentation Website] --> B[Skill Seekers]
-    B --> C[Scraper]
-    B --> D[AI Enhancement]
-    B --> E[Packager]
-    C --> F[Organized References]
-    D --> F
-    F --> E
-    E --> G[AI Skill .zip]
-    G --> H[Upload to AI Platform]
-```
-
-1. **Scrape** — extract every page (checking `llms.txt` first)
-2. **Categorize** — organize content into topics (API, guides, tutorials, …)
-3. **Enhance** — AI writes a comprehensive `SKILL.md` with examples
-4. **Package** — bundle into a platform-ready artifact
-5. **Upload** — ship it to your AI platform (optional)
-
-### Architecture
-
-**8 core modules + 5 utility modules** (~200 classes):
-
-| Module | Purpose |
-|--------|---------|
-| **CLICore** | Git-style command dispatcher, source auto-detection |
-| **Scrapers** | 18 source-type extractors on a shared build layer |
-| **Adaptors** | 22 output platform formats behind one `SkillAdaptor` ABC |
-| **Analysis** | C3.x codebase pipeline, 10 GoF pattern detectors |
-| **Enhancement** | AI improvement via a single `AgentClient` transport |
-| **Packaging** | Package, upload, and install skills |
-| **MCP** | FastMCP server (40 tools, 10 tool modules) |
-| **Sync** | Doc change detection and notification |
-
-→ [UML Architecture](docs/UML_ARCHITECTURE.md) · [API Reference](docs/reference/API_REFERENCE.md) · [Skill Architecture](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 New in v3.9.0
-
-- **HTML parser fallback for broken markup** (#96) — severely malformed pages no longer scrape as empty; well-formed pages are byte-identical.
-- **Transient-failure retries** — the doc scraper (#97) and MCP `fetch_config` (#92) now retry connection blips and 5xx with backoff; 4xx still fails fast.
-- **Whisper transcription fallback** (#420) — local videos without subtitles finally get a real transcript.
-- **MiniMax image OCR + registry-driven multimodal providers** (#423) — providers declare their wire protocol and image capability; China-issued keys work against the right endpoint.
-- **Token-lean GitHub issue defaults** (#169) — GitHub skills no longer bundle full closed-issue history by default.
-- **Env-driven CORS across all three servers** (#422, #424) — no more wildcard origins with credentials.
-
-Full history: **[CHANGELOG.md](CHANGELOG.md)**
-
----
-
-## 📈 Performance
-
-| Documentation size | Time | Output |
-|---|---|---|
-| Small (< 100 pages) | 5–10 min | ~2 MB |
-| Medium (100–500 pages) | 15–30 min | ~10 MB |
-| Large (500–2,000 pages) | 30–60 min | ~40 MB |
-| Huge (10K–40K+ pages) | Use `stream` | See [Large Documentation](docs/reference/LARGE_DOCUMENTATION.md) |
-
----
-
-## 🐛 Troubleshooting
-
-```bash
-skill-seekers doctor          # diagnose installation & environment
-skill-seekers doctor --json   # machine-readable diagnostics for CI and agents
-skill-seekers sync-config     # detect config drift
-```
-
-Common issues and fixes: **[Troubleshooting Guide](docs/user-guide/06-troubleshooting.md)** · [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome — see **[CONTRIBUTING.md](CONTRIBUTING.md)**.
-
-- 📋 **[Development Roadmap & Tasks](https://github.com/users/yusufkaraaslan/projects/2)** — pick any task
-- 💬 **[Discussions](https://github.com/yusufkaraaslan/Skill_Seekers/discussions)** — questions and ideas
-- 🐛 **[Issues](https://github.com/yusufkaraaslan/Skill_Seekers/issues)** — bugs and feature requests
-
----
-
-## 📝 License
-
-MIT — see [LICENSE](LICENSE).
-
-## 🔒 Security
-
-[![MseeP.ai Security Assessment Badge](https://mseep.net/pr/yusufkaraaslan-skill-seekers-badge.png)](https://mseep.ai/app/yusufkaraaslan-skill-seekers)
-
----
-
-## 🌐 Ecosystem
-
-Skill Seekers is a multi-repo project:
-
-| Repository | Description | Links |
-|-----------|-------------|-------|
-| **[Skill_Seekers](https://github.com/yusufkaraaslan/Skill_Seekers)** | Core CLI & MCP server (this repo) | [PyPI](https://pypi.org/project/skill-seekers/) |
-| **[skillseekersweb](https://github.com/yusufkaraaslan/skillseekersweb)** | Website & documentation | [Live](https://skillseekersweb.com/) |
-| **[skill-seekers-configs](https://github.com/yusufkaraaslan/skill-seekers-configs)** | Community config repository | |
-| **[skill-seekers-action](https://github.com/yusufkaraaslan/skill-seekers-action)** | GitHub Action for CI/CD | |
-| **[skill-seekers-plugin](https://github.com/yusufkaraaslan/skill-seekers-plugin)** | Claude Code plugin | |
-| **[homebrew-skill-seekers](https://github.com/yusufkaraaslan/homebrew-skill-seekers)** | Homebrew tap for macOS | |
-
-> **Want to contribute?** The website and configs repos are great starting points for new contributors!
+Skill Seekers is available under the [MIT License](LICENSE).

@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import TypeVar
 from urllib.parse import urljoin, urlparse
 
+from skill_seekers.cli.constants import MAX_REFERENCE_FILES
+from skill_seekers.cli.file_discovery import MARKDOWN_EXTENSIONS
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -214,6 +217,18 @@ def validate_zip_file(zip_path: str | Path) -> tuple[bool, str | None]:
     return True, None
 
 
+def reference_paths(skill_dir: str | Path) -> list[Path]:
+    """List the regular Markdown files available to enhancement and its preview."""
+    root = Path(skill_dir) / "references"
+    if root.is_symlink():
+        return []
+    return sorted(
+        path
+        for path in root.rglob("*")
+        if path.suffix.lower() in MARKDOWN_EXTENSIONS and not path.is_symlink() and path.is_file()
+    )
+
+
 def read_reference_files(
     skill_dir: str | Path, max_chars: int = 100000, preview_limit: int = 40000
 ) -> dict[str, dict]:
@@ -333,21 +348,34 @@ def read_reference_files(
                 return "pdf", "high", None
         return "unknown", "medium", None
 
-    total_chars = 0
-    # Search recursively for all .md files (including subdirectories like github/README.md)
-    for ref_file in sorted(references_dir.rglob("*.md")):
-        # Note: We now include index.md files as they contain important content
-        # (patterns, examples, configuration analysis)
+    # A few large files at the start of the alphabet used to consume the
+    # entire budget. Reserve a share for every preview. For very large trees,
+    # sample across the sorted paths, including the first and last.
+    paths = reference_paths(skill_dir)
+    count = min(len(paths), MAX_REFERENCE_FILES, max_chars)
+    if count <= 0 or preview_limit <= 0:
+        return {}
+    if count < len(paths):
+        print(f"  ℹ Sampling {count} of {len(paths)} reference files")
+        paths = [paths[i * (len(paths) - 1) // max(1, count - 1)] for i in range(count)]
 
-        content = ref_file.read_text(encoding="utf-8")
+    remaining = max_chars
+    for i, ref_file in enumerate(paths):
+        allowance = min(preview_limit, remaining // (count - i))
+        # Read enough of the header to recognize standalone PDFs even when
+        # the caller requests a very small preview.
+        with ref_file.open(encoding="utf-8", errors="replace") as stream:
+            content = stream.read(max(512, allowance + 1))
         relative_path = ref_file.relative_to(references_dir)
         source_type, confidence, repo_id = _determine_source_metadata(relative_path, content)
 
-        # Limit size per file
-        truncated = False
-        if len(content) > preview_limit:
-            content = content[:preview_limit] + "\n\n[Content truncated...]"
-            truncated = True
+        truncated = len(content) > allowance
+        if truncated:
+            marker = "\n\n[Content truncated...]"
+            if allowance > len(marker):
+                content = content[: allowance - len(marker)] + marker
+            else:
+                content = content[:allowance]
 
         # Build enriched metadata (with repo_id for multi-source support)
         references[str(relative_path)] = {
@@ -360,12 +388,7 @@ def read_reference_files(
             "repo_id": repo_id,  # None for single-source, repo identifier for multi-source
         }
 
-        total_chars += len(content)
-
-        # Stop if we've read enough
-        if total_chars > max_chars:
-            print(f"  ℹ Limiting input to {max_chars:,} characters")
-            break
+        remaining -= len(content)
 
     return references
 

@@ -13,7 +13,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from skill_seekers.cli.arguments.common import DEFAULT_CHUNK_TOKENS, DEFAULT_CHUNK_OVERLAP_TOKENS
+from skill_seekers.cli.skill_markdown import split_frontmatter
 
 
 def save_skill_md_atomic(skill_md_path: Path, content: str, *, log_prefix: str = "  ") -> None:
@@ -392,16 +395,30 @@ class SkillAdaptor(ABC):
             Dict of key-value pairs from the frontmatter block.
         """
         content = self._read_skill_md(skill_dir)
-        if content.startswith("---"):
-            parts = content.split("---", 2)
-            if len(parts) >= 3:
-                frontmatter: dict[str, str] = {}
-                for line in parts[1].strip().splitlines():
-                    if ":" in line:
-                        key, _, value = line.partition(":")
-                        frontmatter[key.strip()] = value.strip()
-                return frontmatter
-        return {}
+        raw, _body = split_frontmatter(content)
+        if raw is None:
+            return {}
+        try:
+            # BaseLoader leaves version numbers and dates as strings.
+            fields = yaml.load(raw, Loader=yaml.BaseLoader)
+        except yaml.YAMLError:
+            # Older generators wrote unquoted descriptions containing ": ".
+            return {
+                key.strip(): value.strip()
+                for line in raw.splitlines()
+                for key, sep, value in [line.partition(":")]
+                if sep
+            }
+        if not isinstance(fields, dict):
+            return {}
+        result = {key: value for key, value in fields.items() if isinstance(value, str)}
+        # Support both legacy top-level fields and Agent Skills metadata.
+        metadata = fields.get("metadata")
+        if isinstance(metadata, dict):
+            for key in ("version", "doc_version"):
+                if isinstance(metadata.get(key), str):
+                    result.setdefault(key, metadata[key])
+        return result
 
     def _build_skill_metadata(self, skill_dir: Path) -> SkillMetadata:
         """Build SkillMetadata from SKILL.md frontmatter.

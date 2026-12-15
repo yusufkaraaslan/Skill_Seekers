@@ -271,6 +271,9 @@ class ConfigFileDetector:
         ".tmp",
     }
 
+    def __init__(self, *, output_dir: Path | None = None):
+        self.output_dir = output_dir
+
     def find_config_files(self, directory: Path, max_files: int = 0) -> list[ConfigFile]:
         """
         Find all configuration files in directory.
@@ -313,7 +316,9 @@ class ConfigFileDetector:
         """Walk directory, skipping excluded directories"""
         from skill_seekers.cli.file_discovery import walk_project
 
-        for current, filenames in walk_project(directory, self.SKIP_DIRS):
+        for current, filenames in walk_project(
+            directory, self.SKIP_DIRS, output_dir=self.output_dir
+        ):
             for filename in filenames:
                 yield current / filename
 
@@ -775,8 +780,8 @@ class ConfigPatternDetector:
 class ConfigExtractor:
     """Main configuration extraction orchestrator"""
 
-    def __init__(self):
-        self.detector = ConfigFileDetector()
+    def __init__(self, *, output_dir: Path | None = None):
+        self.detector = ConfigFileDetector(output_dir=output_dir)
         self.parser = ConfigParser()
         self.pattern_detector = ConfigPatternDetector()
 
@@ -800,7 +805,7 @@ class ConfigExtractor:
         result.total_files = len(config_files)
 
         if not config_files:
-            logger.warning("No configuration files found")
+            logger.debug("No configuration files found")
             return result
 
         # Step 2: Parse each config file

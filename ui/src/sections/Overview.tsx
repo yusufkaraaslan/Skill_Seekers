@@ -1,194 +1,214 @@
-import { Panel, SectionHeader, StatusPill, CliChip } from '@/components/hud';
-import Radar from '@/components/Radar';
-import { fmtSize, qualityColor } from '@/lib/data';
-import type { Activity, Cli, Job, Skill } from '@/lib/data';
-import { ArrowUpRight, ScanSearch, Plus, Package, Sparkles } from 'lucide-react';
+import { useRef } from 'react';
+import { useNavigate } from 'react-router';
+import {
+  ArrowRight, ArrowUpRight, BookOpen, CheckCircle2, ChevronDown, ChevronRight, CircleAlert,
+  Clock3, Ellipsis, FileText, Folder, FolderSearch, Github, Globe2, Link2, Loader2,
+  Package, Pencil, Play, ScanSearch, Store, Terminal, XCircle,
+} from 'lucide-react';
+import { formatDistanceToNow, parseISO } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Panel, CliChip } from '@/components/hud';
+import { SourceIcon } from '@/components/source-icon';
+import { sourceExamples, useSources } from '@/hooks/use-sources';
+import type { SourceChoice } from '@/hooks/use-sources';
+import { useStore } from '@/lib/store';
+import { isActiveJob, jobLabel, newestSkillFirst, skillPath, SOURCE_META } from '@/lib/data';
+import type { Skill, SourceType } from '@/lib/data';
+import { cn } from '@/lib/utils';
 
-const ACT_ICON: Record<string, string> = {
-  scan: '◎', create: '✚', move: '⇢', port: '⇄', delete: '✕', package: '▣', enhance: '✦',
-};
+const shortcuts = [
+  { type: 'docs', title: 'Website', icon: Globe2 },
+  { type: 'github', title: 'GitHub', icon: Github },
+  { type: 'local', title: 'Local folder', icon: Folder },
+  { type: 'pdf', title: 'PDF', icon: FileText },
+  { type: 'video', title: 'Video', icon: Play },
+] as const;
 
-export default function Overview({
-  skills,
-  jobs,
-  clis,
-  activity,
-  onNavigate,
-  onNewScan,
-  onNewSkill,
-}: {
-  skills: Skill[];
-  jobs: Job[];
-  clis: Cli[];
-  activity: Activity[];
-  onNavigate: (v: string) => void;
-  onNewScan: () => void;
-  onNewSkill: () => void;
-}) {
-  const running = jobs.filter((j) => j.status === 'running');
-  const totalSize = skills.reduce((a, s) => a + s.sizeKb, 0);
-  const seekerCount = skills.filter((s) => s.origin === 'seeker').length;
-  const pluginCount = skills.filter((s) => s.origin === 'plugin').length;
-  const manualCount = skills.length - seekerCount - pluginCount;
-  const avgQ = skills.length ? Math.round(skills.reduce((a, s) => a + s.quality, 0) / skills.length) : 0;
-  const detected = clis.filter((c) => c.detected);
-
-  const stats = [
-    { label: 'Skills tracked', value: String(seekerCount), sub: `+${pluginCount} plugin · +${manualCount} manual`, accent: true },
-    { label: 'CLIs detected', value: `${detected.length}/${clis.length}`, sub: detected.map((c) => c.id).join(' · ') || 'none' },
-    { label: 'Skill footprint', value: fmtSize(totalSize), sub: 'indexed source files' },
-    { label: 'Avg quality', value: String(avgQ), sub: 'heuristic score' },
-  ];
-
-  const needsEnhance = skills.filter((s) => s.origin === 'seeker' && s.quality < 70).length;
-
+function QuickCreate({ root }: { root: string }) {
+  const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const { entries, update } = useSources(root);
+  const first = entries[0];
+  const other = first.type !== 'auto' && !shortcuts.some(s => s.type === first.type);
+  const choose = (type: SourceChoice) => {
+    update(first.id, { type: first.type === type ? 'auto' : type });
+    input.current?.focus();
+  };
+  const shortcut = 'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary';
   return (
-    <div className="space-y-5 animate-flicker">
-      {/* hero strip */}
-      <div className="grid grid-cols-12 gap-5">
-        <Panel className="col-span-12 lg:col-span-8 p-5 scanline overflow-hidden relative">
-          <div className="absolute inset-0 bg-grid opacity-40 pointer-events-none" />
-          <div className="relative flex items-center gap-4">
-            <div className="hidden xl:block shrink-0"><Radar size={160} blips={Math.min(skills.length, 40)} /></div>
-            <div className="flex-1 min-w-0">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.3em] text-primary/70 mb-1">
-                // seeker hud · mission control
-              </div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                Every skill. Every CLI. <span className="text-primary text-glow-cyan">One scope.</span>
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground max-w-md">
-                Indexed sources and installations. {skills.length} skills indexed across{' '}
-                {detected.length} detected CLIs.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button size="sm" onClick={onNewScan} className="font-mono-hud text-xs uppercase tracking-wider">
-                  <ScanSearch className="mr-1.5 h-3.5 w-3.5" /> Scan project
-                </Button>
-                <Button size="sm" variant="outline" onClick={onNewSkill} className="font-mono-hud text-xs uppercase tracking-wider">
-                  <Plus className="mr-1.5 h-3.5 w-3.5" /> New skill
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => onNavigate('skills')} className="font-mono-hud text-xs uppercase tracking-wider text-muted-foreground">
-                  Browse all <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
+    <Panel className="launch-panel relative overflow-hidden p-5 sm:p-7 lg:px-8">
+      <img className="pointer-events-none absolute right-[3%] top-1/2 hidden w-[22%] max-w-[260px] -translate-y-1/2 xl:block" src="/source-stack.svg" alt="" />
+      <div className="relative xl:w-[72%]">
+        <h1 className="page-heading">Create a skill</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Turn documentation, code, or files into a reusable AI skill.</p>
+        <form className="mt-5 flex flex-col gap-2 sm:flex-row" onSubmit={e => { e.preventDefault(); navigate('/create'); }}>
+          <div className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-input bg-background px-3.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10">
+            <Link2 className="size-[18px] shrink-0 text-muted-foreground" />
+            <input ref={input} aria-label="Skill source" className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              autoComplete="off" spellCheck={false} placeholder={sourceExamples[first.type]}
+              value={first.input} onChange={e => update(first.id, { input: e.target.value })} />
+            {entries.length > 1 && <span className="text-xs text-muted-foreground">+{entries.length - 1} more</span>}
           </div>
-        </Panel>
-
-        {/* pipeline mini */}
-        <Panel className="col-span-12 lg:col-span-4 p-5">
-          <SectionHeader title="Pipeline" sub="ingest → analyze → structure → enhance → export" />
-          <div className="space-y-2.5 mt-4">
-            {running.length === 0 && (
-              <p className="text-xs text-muted-foreground font-mono-hud">idle — no active jobs</p>
-            )}
-            {running.map((j) => (
-              <div key={j.id} className="rounded border border-border bg-secondary/40 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-hud text-xs truncate">{j.label}</span>
-                  <StatusPill status={j.status} />
-                </div>
-                <div className="mt-2 h-1 rounded-full bg-secondary overflow-hidden">
-                  <div
-                    className="h-full bg-primary transition-all duration-500 shadow-[0_0_8px_hsl(187_92%_50%/0.7)]"
-                    style={{ width: `${j.progress}%` }}
-                  />
-                </div>
-                <div className="mt-1.5 font-mono-hud text-[10px] text-muted-foreground truncate">
-                  {j.log[j.log.length - 1]}
-                </div>
-              </div>
-            ))}
-            <Button variant="ghost" size="sm" onClick={() => onNavigate('jobs')} className="w-full font-mono-hud text-[10px] uppercase tracking-widest text-muted-foreground">
-              all jobs →
-            </Button>
-          </div>
-        </Panel>
+          <Button type="submit" className="h-[46px] px-5">Continue <ArrowRight /></Button>
+        </form>
+        <div className="-ml-2.5 mt-3 flex flex-wrap items-center gap-x-1 gap-y-1">
+          {shortcuts.map(({ type, title, icon: Icon }) => (
+            <button key={type} className={shortcut} aria-pressed={first.type === type} onClick={() => choose(type)}>
+              <Icon size={15} />{title}
+            </button>
+          ))}
+          <DropdownMenu>
+            <DropdownMenuTrigger className={shortcut} aria-pressed={other}>
+              {other && first.type !== 'auto' ? SOURCE_META[first.type].label : 'More'}<ChevronDown size={14} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-72" onCloseAutoFocus={e => { e.preventDefault(); input.current?.focus(); }}>
+              <DropdownMenuItem onSelect={() => choose('auto')}>Auto-detect</DropdownMenuItem>
+              {(Object.keys(SOURCE_META) as SourceType[]).filter(type => !shortcuts.some(s => s.type === type)).map(type => (
+                <DropdownMenuItem key={type} onSelect={() => choose(type)}>
+                  <SourceIcon type={type} className="size-6 rounded-md" />{SOURCE_META[type].label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
+    </Panel>
+  );
+}
 
-      {/* stat strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((s) => (
-          <Panel key={s.label} corners={false} className="p-4">
-            <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{s.label}</div>
-            <div className={`mt-1.5 font-mono-hud text-3xl font-bold ${s.accent ? 'text-primary text-glow-cyan' : ''}`}>
-              {s.value}
+function ListHeading({ title, to, action = 'View all' }: { title: string; to: string; action?: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className="flex items-center justify-between gap-2 px-5 pb-2 pt-5">
+      <h2 className="panel-heading">{title}</h2>
+      <button className="text-action" aria-label={action + ' ' + title.toLowerCase()} onClick={() => navigate(to)}>{action} <ArrowRight size={14} /></button>
+    </div>
+  );
+}
+
+function RecentSkill({ skill }: { skill: Skill }) {
+  const navigate = useNavigate();
+  return (
+    <div className="flex items-center gap-2 px-3 hover:bg-secondary/60 focus-within:bg-secondary/60">
+      <button className="flex min-w-0 flex-1 items-center gap-3.5 rounded-lg py-3.5 text-left" onClick={() => navigate(skillPath(skill.id))}>
+        <SourceIcon type={skill.sourceType} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{skill.name}</span>
+          <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">{skill.description || skill.source}</span>
+        </span>
+        <time title={skill.updatedAt} className="hidden shrink-0 text-xs text-muted-foreground sm:block">
+          {skill.modifiedAt ? formatDistanceToNow(skill.modifiedAt * 1000, { addSuffix: true }) : skill.updatedAt}
+        </time>
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger className="icon-button" aria-label={'Actions for ' + skill.name}><Ellipsis size={18} /></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => navigate(skillPath(skill.id, 'view'))}><BookOpen />View SKILL.md</DropdownMenuItem>
+          {skill.origin === 'seeker' && skill.editable !== false &&
+            <DropdownMenuItem onSelect={() => navigate(skillPath(skill.id, 'edit'))}><Pencil />Edit</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => navigate(skillPath(skill.id, 'installs'))}><Terminal />Install to CLI</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate(skillPath(skill.id, 'export'))}><Package />Package / export</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function RecentJobs() {
+  const { jobs, skills } = useStore();
+  const navigate = useNavigate();
+  const recent = [...jobs].sort((a, b) => Number(isActiveJob(b)) - Number(isActiveJob(a))).slice(0, 4);
+  return (
+    <Panel className="pb-2">
+      <ListHeading title="Recent jobs" to="/jobs" />
+      <div className="px-2">
+        {recent.map(job => {
+          const Icon = { done: CheckCircle2, failed: CircleAlert, running: Loader2, queued: Clock3, cancelled: XCircle, cancelling: Loader2 }[job.status];
+          const started = parseISO(job.startedAt);
+          return (
+            <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-secondary/60"
+              key={job.id} onClick={() => navigate('/jobs/' + encodeURIComponent(job.id))}>
+              <Icon size={17} className={cn('shrink-0 text-muted-foreground', job.status === 'done' && 'text-emerald-400',
+                job.status === 'failed' && 'text-destructive', isActiveJob(job) && 'text-primary', Icon === Loader2 && 'animate-spin')} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium">{jobLabel(job, skills)}</span>
+                <span className="mt-0.5 block truncate text-xs text-muted-foreground first-letter:uppercase">
+                  {job.meta?.preview ? 'Preview' : job.type} · {job.status}{isActiveJob(job) ? ' ' + Math.round(job.progress) + '%' : ''}
+                </span>
+              </span>
+              <time className="shrink-0 text-xs text-muted-foreground" title={job.startedAt}>
+                {Number.isNaN(started.getTime()) ? job.startedAt : formatDistanceToNow(started, { addSuffix: true })}
+              </time>
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+function Shortcuts() {
+  const navigate = useNavigate();
+  return (
+    <Panel className="p-2">
+      <h2 className="panel-heading px-3 pb-2 pt-3">Quick actions</h2>
+      {[
+        { label: 'Scan a project', icon: FolderSearch, path: '/projects?add=1' },
+        { label: 'Analyze a codebase', icon: ScanSearch, path: '/analyze' },
+        { label: 'Explore marketplace', icon: Store, path: '/marketplace' },
+      ].map(({ icon: Icon, label, path }) => (
+        <button key={path} onClick={() => navigate(path)} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-[13px] hover:bg-secondary">
+          <Icon size={17} className="text-muted-foreground" />{label}<ChevronRight size={15} className="ml-auto text-muted-foreground" />
+        </button>
+      ))}
+    </Panel>
+  );
+}
+
+export default function Overview() {
+  const { skills, jobs, clis, root, settings } = useStore();
+  const navigate = useNavigate();
+  const recent = [...skills].sort(newestSkillFirst).slice(0, 7);
+  const installed = clis.filter(cli => cli.detected);
+  const needsWork = skills.filter(s => s.quality < 70).length;
+  return (
+    <div className="space-y-6">
+      {settings && <QuickCreate root={root} />}
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1.65fr)_minmax(290px,1fr)]">
+        <Panel className="pb-2">
+          {recent.length > 0 && <ListHeading title="Recent skills" to="/skills" />}
+          <div className="divide-y divide-border/70 px-2">
+            {recent.map(skill => <RecentSkill key={skill.id} skill={skill} />)}
+          </div>
+          {!recent.length && (
+            <div className="mx-auto flex max-w-sm flex-col items-center px-5 py-10 text-center sm:py-20">
+              <div className="mb-4 rounded-xl bg-secondary p-3 text-primary"><BookOpen size={24} /></div>
+              <h2 className="panel-heading">No skills yet</h2>
+              <p className="mb-5 mt-1.5 text-[13px] leading-relaxed text-muted-foreground">Paste a source above or start with a saved config. Your latest skills will appear here.</p>
+              <Button variant="outline" onClick={() => navigate('/configs')}>Browse configs <ArrowUpRight /></Button>
             </div>
-            <div className="mt-1 text-[11px] text-muted-foreground">{s.sub}</div>
+          )}
+          {needsWork > 0 && <button className="mt-1 flex w-full items-center justify-between border-t px-5 pb-1.5 pt-3.5 text-[13px] text-muted-foreground hover:text-foreground"
+            onClick={() => navigate('/skills?quality=low')}>
+            {needsWork} {needsWork === 1 ? 'skill' : 'skills'} with a quality score below 70 <span className="text-action">Review <ArrowRight size={14} /></span>
+          </button>}
+        </Panel>
+        <div className="space-y-6">
+          {jobs.length ? <RecentJobs /> : <Shortcuts />}
+          <Panel className="pb-3">
+            <ListHeading title="Local agents" to="/settings" action="Manage" />
+            {!installed.length && <p className="px-5 pb-2 pt-1 text-[13px] leading-relaxed text-muted-foreground">No supported CLIs detected. You can still build skills and download packages.</p>}
+            {installed.map(cli => (
+              <button key={cli.id} className="mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 py-2 text-[13px] hover:bg-secondary"
+                onClick={() => navigate('/skills?agent=' + cli.id)}>
+                <CliChip id={cli.id} />
+                <span className="truncate font-medium">{cli.name}</span>
+                <span className="ml-auto text-muted-foreground">{cli.skillCount} {cli.skillCount === 1 ? 'skill' : 'skills'}</span>
+              </button>
+            ))}
           </Panel>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-12 gap-5">
-        {/* CLI coverage matrix */}
-        <Panel className="col-span-12 lg:col-span-5 p-5">
-          <SectionHeader
-            title="CLI coverage"
-            sub="install footprint per agent"
-            right={<Button variant="ghost" size="sm" onClick={() => onNavigate('settings')} className="font-mono-hud text-[10px] uppercase tracking-widest text-muted-foreground">manage →</Button>}
-          />
-          <div className="space-y-2">
-            {detected.map((cli) => {
-              const count = skills.filter((s) => s.installs.includes(cli.id)).length;
-              const max = Math.max(...clis.map((c) => c.skillCount), 1);
-              return (
-                <div key={cli.id} className="flex items-center gap-3">
-                  <CliChip id={cli.id} />
-                  <div className="flex-1 h-[6px] rounded-full bg-secondary overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${(count / Math.max(max, skills.length)) * 100}%`,
-                        background: `hsl(${cli.color})`,
-                        boxShadow: `0 0 6px hsl(${cli.color} / 0.6)`,
-                      }}
-                    />
-                  </div>
-                  <span className="font-mono-hud text-xs text-muted-foreground w-8 text-right">{count}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-4 border-t border-border pt-3 flex flex-wrap gap-2 items-center justify-between">
-            <span className="font-mono-hud text-[10px] uppercase tracking-widest text-muted-foreground">quality distribution</span>
-            <div className="flex flex-wrap gap-2 text-xs">
-              {[{ label: 'High', min: 85, max: 101 }, { label: 'Good', min: 70, max: 85 }, { label: 'Needs work', min: 0, max: 70 }].map(bucket => <span key={bucket.label} style={{ color: `hsl(${qualityColor(bucket.min)})` }}>{bucket.label}: {skills.filter(s => s.quality >= bucket.min && s.quality < bucket.max).length}</span>)}
-            </div>
-          </div>
-        </Panel>
-
-        {/* activity */}
-        <Panel className="col-span-12 lg:col-span-7 p-5">
-          <SectionHeader title="Recent ops" sub="latest recorded operations" />
-          {!activity.length && <p className="text-sm text-muted-foreground">No operations recorded yet.</p>}
-          <div className="space-y-1 max-h-[264px] overflow-y-auto pr-1">
-            {activity.map((a) => (
-              <div key={a.id} className="flex items-start gap-3 rounded px-2 py-1.5 hover:bg-secondary/40 transition-colors">
-                <span className="font-mono-hud text-[10px] text-muted-foreground w-10 pt-0.5 shrink-0">{a.time}</span>
-                <span className="w-5 text-center text-primary font-mono-hud text-xs pt-px shrink-0">{ACT_ICON[a.icon]}</span>
-                <span className="text-xs text-foreground/85 leading-relaxed">{a.text}</span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-
-      {/* quick actions */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { icon: ScanSearch, t: 'Scan a project', d: 'AI reads manifests → emits one config per framework', act: onNewScan },
-          { icon: Plus, t: 'Create from source', d: 'Docs, GitHub, PDF, video — 18 source types', act: onNewSkill },
-          { icon: Sparkles, t: 'Review quality', d: needsEnhance ? `${needsEnhance} skill(s) below quality 70` : 'all skills above quality 70', act: () => onNavigate('skills') },
-          { icon: Package, t: 'Package a skill', d: 'Choose an existing skill and its export formats', act: () => onNavigate('skills') },
-        ].map((q) => (
-          <button key={q.t} onClick={q.act} className="hud-panel hud-corners rounded-md p-4 text-left group hover:border-primary/40 transition-colors">
-            <q.icon className="h-4 w-4 text-primary mb-2.5 group-hover:drop-shadow-[0_0_6px_hsl(187_92%_50%)]" />
-            <div className="text-sm font-semibold">{q.t}</div>
-            <div className="mt-1 text-[11px] text-muted-foreground leading-relaxed">{q.d}</div>
-          </button>
-        ))}
+        </div>
       </div>
     </div>
   );

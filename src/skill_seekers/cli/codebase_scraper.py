@@ -24,21 +24,32 @@ Credits:
     - pathspec for .gitignore support: https://pypi.org/project/pathspec/
 """
 
+import hashlib
 import json
 import logging
 import re
-from pathlib import Path
+import shutil
+from collections import Counter
 from fnmatch import fnmatch
-
-from skill_seekers.cli.file_discovery import walk_project
+from itertools import islice, zip_longest
+from pathlib import Path
 from typing import Any
 
 from skill_seekers.cli.api_reference_builder import APIReferenceBuilder
 from skill_seekers.cli.code_analyzer import CodeAnalyzer
 from skill_seekers.cli.config_extractor import ConfigExtractor
 from skill_seekers.cli.dependency_analyzer import DependencyAnalyzer
+from skill_seekers.cli.file_discovery import MARKDOWN_EXTENSIONS, walk_project
 from skill_seekers.cli.signal_flow_analyzer import SignalFlowAnalyzer
 from skill_seekers.cli.skill_converter import SkillConverter
+from skill_seekers.cli.skill_search import is_historical_reference
+from skill_seekers.cli.skill_markdown import (
+    fenced_code,
+    frontmatter,
+    reference_link,
+    reserve_reference_path,
+    skill_slug,
+)
 
 # Try to import pathspec for .gitignore support
 try:
@@ -80,7 +91,6 @@ LANGUAGE_EXTENSIONS = {
 }
 
 # Documentation file extensions
-MARKDOWN_EXTENSIONS = {".md", ".markdown", ".mdown", ".mkd"}
 RST_EXTENSIONS = {".rst", ".rest"}  # ReStructuredText (Sphinx, Godot docs, etc.)
 DOC_EXTENSIONS = MARKDOWN_EXTENSIONS | RST_EXTENSIONS  # All supported doc formats
 
@@ -107,16 +117,19 @@ FOLDER_CATEGORIES = {
     "arch": "architecture",
     "design": "architecture",
     "guides": "guides",
+    "getting_started": "getting-started",
+    "integrations": "integrations",
     "guide": "guides",
     "tutorials": "guides",
     "tutorial": "guides",
     "howto": "guides",
-    "how-to": "guides",
+    "how_to": "guides",
     "workflows": "workflows",
     "workflow": "workflows",
     "templates": "templates",
     "template": "templates",
     "api": "api",
+    "apis": "api",
     "reference": "api",
     "examples": "examples",
     "example": "examples",
@@ -237,6 +250,8 @@ def walk_directory(
     patterns: list[str] | None = None,
     gitignore_spec: pathspec.PathSpec | None = None,
     excluded_dirs: set | None = None,
+    *,
+    output_dir: Path | None = None,
 ) -> list[Path]:
     """
     Walk directory tree and collect source files.
@@ -246,6 +261,7 @@ def walk_directory(
         patterns: Optional file patterns to include (e.g., ['*.py', '*.js'])
         gitignore_spec: Optional PathSpec object for .gitignore rules
         excluded_dirs: Set of directory names to exclude
+        output_dir: Generated skill directory to prune if inside the source
 
     Returns:
         List of source file paths
@@ -256,7 +272,9 @@ def walk_directory(
     files = []
     root = Path(root).resolve()
 
-    for current_dir, filenames in walk_project(root, excluded_dirs, gitignore_spec):
+    for current_dir, filenames in walk_project(
+        root, excluded_dirs, gitignore_spec, output_dir=output_dir
+    ):
         for filename in filenames:
             file_path = current_dir / filename
 
@@ -284,10 +302,24 @@ def walk_directory(
     return sorted(files)
 
 
+def _is_export_script(file: Path, root: Path) -> bool:
+    """Recognize support scripts bundled with a nested static HTML export."""
+    if file.suffix.lower() != ".js":
+        return False
+    return any(
+        parent.name in {"assets", "_static"}
+        and parent.parent != Path(".")
+        and (root / parent.parent / "index.html").is_file()
+        for parent in file.relative_to(root).parents
+    )
+
+
 def walk_markdown_files(
     root: Path,
     gitignore_spec: pathspec.PathSpec | None = None,
     excluded_dirs: set | None = None,
+    *,
+    output_dir: Path | None = None,
 ) -> list[Path]:
     """
     Walk directory tree and collect markdown documentation files.
@@ -296,6 +328,7 @@ def walk_markdown_files(
         root: Root directory to walk
         gitignore_spec: Optional PathSpec object for .gitignore rules
         excluded_dirs: Set of directory names to exclude
+        output_dir: Generated skill directory to prune if inside the source
 
     Returns:
         List of markdown file paths
@@ -306,7 +339,9 @@ def walk_markdown_files(
     files = []
     root = Path(root).resolve()
 
-    for current_dir, filenames in walk_project(root, excluded_dirs, gitignore_spec):
+    for current_dir, filenames in walk_project(
+        root, excluded_dirs, gitignore_spec, output_dir=output_dir
+    ):
         for filename in filenames:
             file_path = current_dir / filename
 
@@ -353,12 +388,15 @@ def categorize_markdown_file(file_path: Path, root: Path) -> str:
                 return category
         return "overview"  # Default for root .md files
 
-    # Check folder-based categorization
-    for part in rel_path.parts[:-1]:  # Exclude filename
-        part_lower = part.lower().replace("-", "_").replace(" ", "_")
-        for key, category in FOLDER_CATEGORIES.items():
-            if key in part_lower:
-                return category
+    # Keep retired rules identifiable after flattening. Match whole words
+    # so neither "archive" nor "search" lands in the "arch" category.
+    if is_historical_reference(rel_path):
+        return "archive"
+    for part in rel_path.parts[:-1]:
+        normalized = part.lower().replace("-", "_").replace(" ", "_")
+        for word in (normalized, *normalized.split("_")):
+            if word in FOLDER_CATEGORIES:
+                return FOLDER_CATEGORIES[word]
 
     # Default category
     return "other"
@@ -660,7 +698,7 @@ def process_markdown_docs(
     logger.info("Scanning for markdown documentation...")
 
     # Find all markdown files
-    md_files = walk_markdown_files(directory, gitignore_spec)
+    md_files = walk_markdown_files(directory, gitignore_spec, output_dir=output_dir)
     logger.info(f"Found {len(md_files)} markdown files")
 
     if not md_files:
@@ -691,8 +729,11 @@ def process_markdown_docs(
                 "size_bytes": len(content.encode("utf-8")),
             }
 
-            # Surface depth: just path and category
+            # Preserve a title for navigation even when skipping deep parsing.
             if depth == "surface":
+                heading = re.search(r"^#\s+(.+)$", content, re.MULTILINE)
+                if heading:
+                    doc_data["title"] = heading.group(1).strip()
                 processed_docs.append(doc_data)
             else:
                 # Deep/Full: extract structure and summary using unified parsers
@@ -823,7 +864,9 @@ def process_markdown_docs(
     docs_output_dir = output_dir / "documentation"
     docs_output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy files organized by category
+    # Category folders flatten the source tree. Keep both guides when
+    # different subdirectories contain e.g. a README.md.
+    used_paths: set[str] = set()
     for doc in processed_docs:
         try:
             src_path = directory / doc["path"]
@@ -832,12 +875,11 @@ def process_markdown_docs(
             category_dir.mkdir(parents=True, exist_ok=True)
 
             # Copy file to category folder
-            dest_path = category_dir / doc["filename"]
-            import shutil
-
+            dest_path = reserve_reference_path(category_dir / doc["filename"], used_paths)
             shutil.copy2(src_path, dest_path)
-        except Exception as e:
-            logger.debug(f"Failed to copy {doc['path']}: {e}")
+            doc["reference"] = "references/" + dest_path.relative_to(output_dir).as_posix()
+        except OSError as e:
+            logger.warning(f"Failed to copy {doc['path']}: {e}")
 
     # Save documentation index
     index_data = {
@@ -1027,6 +1069,11 @@ def analyze_codebase(
 
     # Create output directory
     output_dir = Path(output_dir)
+    if directory.is_relative_to(output_dir.resolve()):
+        raise ValueError(
+            f"Output {output_dir} contains the source {directory}. "
+            "Choose a separate build folder such as --output output/project-guides."
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Load .gitignore
@@ -1034,7 +1081,22 @@ def analyze_codebase(
 
     # Walk directory tree
     logger.info("Scanning directory tree...")
-    files = walk_directory(directory, patterns=file_patterns, gitignore_spec=gitignore_spec)
+    files = walk_directory(
+        directory, patterns=file_patterns, gitignore_spec=gitignore_spec, output_dir=output_dir
+    )
+    # A Markdown collection can include a rendered site. Avoid turning it
+    # into a JavaScript API skill when all code is part of that export.
+    if (
+        files
+        and extract_docs
+        and not (languages or file_patterns)
+        and all(_is_export_script(file, directory) for file in files)
+        and any(
+            p.suffix.lower() in MARKDOWN_EXTENSIONS and p.is_file() for p in directory.iterdir()
+        )
+    ):
+        logger.info("Skipping %d bundled scripts in the documentation export", len(files))
+        files = []
 
     logger.info(f"Found {len(files)} source files")
 
@@ -1048,10 +1110,13 @@ def analyze_codebase(
     analyzer = CodeAnalyzer(depth=depth)
 
     # Analyze each file
-    results = {"files": []}
+    results: dict[str, Any] = {"files": []}
     analyzed_count = 0
 
-    for file_path in files:
+    # Surface analysis maps paths. Avoid reading each source file only to
+    # have CodeAnalyzer return an empty result.
+    analysis_files = [] if depth == "surface" else files
+    for file_path in analysis_files:
         try:
             content = file_path.read_text(encoding="utf-8", errors="ignore")
             language = detect_language(file_path)
@@ -1093,14 +1158,27 @@ def analyze_codebase(
             logger.warning(f"Error analyzing {file_path}: {e}")
             continue
 
-    logger.info(f"✅ Successfully analyzed {analyzed_count} files")
-    if analyzed_count == 0 and depth == "surface" and files:
-        # surface depth intentionally skips per-file analysis; say so instead of
-        # leaving a bare "analyzed 0 files" that reads like a failure.
-        logger.info(
-            "   (surface depth only maps the file tree — pass --depth deep to "
-            "extract signatures / API reference)"
+    if depth == "surface" and files:
+        paths = sorted(
+            (path.relative_to(directory) for path in files),
+            key=lambda path: (path.parent, path.name),
         )
+        results["source_files"] = [path.as_posix() for path in paths]
+        folder = output_dir / "source_map"
+        folder.mkdir(exist_ok=True)
+        with (folder / "files.md").open("w", encoding="utf-8") as guide:
+            guide.write("# Source files\n")
+            previous = None
+            for path in paths:
+                if path.parent != previous:
+                    guide.write(
+                        f"\n## {path.parent.as_posix() if path.parent.parts else 'Project root'}\n\n"
+                    )
+                    previous = path.parent
+                guide.write(f"- `{path.as_posix()}`\n")
+        logger.info("Mapped %d source files. Use --depth deep to extract signatures.", len(paths))
+    else:
+        logger.info(f"✅ Successfully analyzed {analyzed_count} files")
 
     # Save results
     output_json = output_dir / "code_analysis.json"
@@ -1110,6 +1188,7 @@ def analyze_codebase(
     logger.info(f"📁 Saved analysis to: {output_json}")
 
     # Build API reference if requested
+    generated_files: dict[str, Path] = {}
     if build_api_reference and results["files"]:
         logger.info("Building API reference documentation...")
         builder = APIReferenceBuilder(results)
@@ -1119,7 +1198,8 @@ def analyze_codebase(
         logger.info(f"📁 API reference: {api_output_dir}")
 
     # Build dependency graph if requested (C2.6)
-    if build_dependency_graph:
+    import_counts: dict[str, int] = {}
+    if build_dependency_graph and files:
         logger.info("Building dependency graph...")
         dep_analyzer = DependencyAnalyzer()
 
@@ -1142,6 +1222,7 @@ def analyze_codebase(
 
         # Build the graph
         graph = dep_analyzer.build_graph()
+        import_counts = dict(graph.in_degree())
 
         # An empty edge set on a multi-file codebase usually means import
         # RESOLUTION failed (imports were extracted but none mapped to a file
@@ -1220,7 +1301,7 @@ def analyze_codebase(
             pass  # pydot not installed, skip DOT export
 
     # Detect design patterns if requested (C3.1)
-    if detect_patterns:
+    if detect_patterns and files:
         logger.info("Detecting design patterns...")
         from skill_seekers.cli.pattern_recognizer import PatternRecognizer
 
@@ -1318,7 +1399,7 @@ def analyze_codebase(
             logger.info("No design patterns detected")
 
     # Extract test examples if requested (C3.2)
-    if extract_test_examples:
+    if extract_test_examples and files:
         logger.info("Extracting usage examples from test files...")
         from skill_seekers.cli.test_example_extractor import TestExampleExtractor
 
@@ -1361,7 +1442,7 @@ def analyze_codebase(
             example_report = None
 
     # Build how-to guides from workflow examples (C3.3)
-    if build_how_to_guides and extract_test_examples:
+    if build_how_to_guides and extract_test_examples and files:
         logger.info("Building how-to guides from workflow examples...")
         try:
             from skill_seekers.cli.how_to_guide_builder import HowToGuideBuilder
@@ -1409,7 +1490,7 @@ def analyze_codebase(
     if extract_config_patterns:
         logger.info("Extracting configuration patterns...")
         try:
-            config_extractor = ConfigExtractor()
+            config_extractor = ConfigExtractor(output_dir=output_dir)
 
             # Extract config patterns from directory
             extraction_result = config_extractor.extract_from_directory(directory)
@@ -1472,7 +1553,7 @@ def analyze_codebase(
     from skill_seekers.cli.architectural_pattern_detector import ArchitecturalPatternDetector
 
     arch_detector = ArchitecturalPatternDetector(enhance_with_ai=enhance_architecture, agent=agent)
-    arch_report = arch_detector.analyze(directory, results["files"])
+    arch_report = arch_detector.analyze(directory, results["files"], output_dir=output_dir)
 
     # Save architecture analysis if we have patterns OR frameworks (fixes #239)
     if arch_report.patterns or arch_report.frameworks_detected:
@@ -1557,13 +1638,15 @@ def analyze_codebase(
         directory=directory,
         results=results,
         depth=depth,
-        build_api_reference=build_api_reference,
+        api_files=generated_files,
+        import_counts=import_counts,
         build_dependency_graph=build_dependency_graph,
         detect_patterns=detect_patterns,
         extract_test_examples=extract_test_examples,
         extract_config_patterns=extract_config_patterns,
         extract_docs=extract_docs,
         docs_data=docs_data,
+        docs_only=not files and bool(docs_data and docs_data.get("files")),
         skill_name=skill_name,
         skill_description=skill_description,
         doc_version=doc_version,
@@ -1577,7 +1660,7 @@ def _generate_skill_md(
     directory: Path,
     results: dict[str, Any],
     depth: str,
-    build_api_reference: bool,
+    api_files: dict[str, Path],
     build_dependency_graph: bool,
     detect_patterns: bool,
     extract_test_examples: bool,
@@ -1587,184 +1670,66 @@ def _generate_skill_md(
     skill_name: str | None = None,
     skill_description: str | None = None,
     doc_version: str = "",
+    docs_only: bool = False,
+    import_counts: dict[str, int] | None = None,
 ):
-    """
-    Generate rich SKILL.md from codebase analysis results.
-
-    Creates a 300+ line skill file with:
-    - Front matter (name, description)
-    - Repository info (path, languages, file count)
-    - When to Use section
-    - Quick Reference (patterns, languages, stats)
-    - Code Examples (from test files)
-    - API Reference (from code analysis)
-    - Architecture Overview
-    - Configuration Patterns
-    - Available References
-    """
+    """Generate the local skill entry point from the available analysis and guides."""
     repo_name = directory.name
+    skill_name = skill_slug(skill_name or repo_name)
+    categories, selected = _select_guides(docs_data or {})
+    description = skill_description
+    if not description:
+        if docs_only and selected:
+            titles = list(dict.fromkeys(_doc_title(doc) for doc in selected))
+            description = f"Use {skill_name} to find guidance in {', '.join(titles[:3])}."
+        else:
+            description = f"Use when changing or reviewing {skill_name} code, APIs and tests."
 
-    # Generate skill name (lowercase, hyphens only, max 64 chars)
-    # Use CLI override if provided, otherwise derive from directory name
-    if skill_name:
-        skill_name = skill_name.lower().replace("_", "-").replace(" ", "-")[:64]
+    skill_content = frontmatter(skill_name, description, doc_version=doc_version)
+    if docs_only:
+        skill_content += f"# {skill_name} documentation\n\n"
+        skill_content += (
+            "Open the guide for the task and cite the relevant section. "
+            "Check any version-specific examples against the target version.\n\n"
+        )
     else:
-        skill_name = repo_name.lower().replace("_", "-").replace(" ", "-")[:64]
+        skill_content += f"# {repo_name} Codebase\n\n"
+        skill_content += (
+            "Find the relevant module, then check its implementation and tests before changing "
+            "behavior. Treat inferred patterns as leads to verify against the source.\n\n"
+        )
+        languages = _get_language_stats(results["files"])
+        if languages:
+            scope = ", ".join(f"{lang} ({count})" for lang, count in languages.items())
+            skill_content += f"Analyzed files by language at `{depth}` depth — {scope}.\n\n"
+        if api_files:
+            skill_content += _format_api_section(api_files, results["files"], import_counts or {})
+        elif results.get("source_files"):
+            skill_content += (
+                "## Find a module\n\n"
+                "Open the [source file map](references/source_map/files.md) and inspect the "
+                "matching project file for signatures and behavior.\n\n"
+            )
 
-    # Generate description (use CLI override if provided)
-    description = skill_description or f"Local codebase analysis for {repo_name}"
-
-    # Count files by language
-    language_stats = _get_language_stats(results.get("files", []))
-    total_files = len(results.get("files", []))
-
-    # Start building content
-    skill_content = f"""---
-name: {skill_name}
-description: {description}
-doc_version: {doc_version}
----
-
-# {repo_name} Codebase
-
-## Description
-
-Local codebase analysis and documentation generated from code analysis.
-
-**Path:** `{directory}`
-**Files Analyzed:** {total_files}
-**Languages:** {", ".join(language_stats.keys())}
-**Analysis Depth:** {depth}
-
-## When to Use This Skill
-
-Use this skill when you need to:
-- Understand the codebase architecture and design patterns
-- Find implementation examples and usage patterns
-- Review API documentation extracted from code
-- Check configuration patterns and best practices
-- Explore test examples and real-world usage
-- Navigate the codebase structure efficiently
-
-## ⚡ Quick Reference
-
-### Codebase Statistics
-
-"""
-
-    # Language breakdown
-    skill_content += "**Languages:**\n"
-    for lang, count in sorted(language_stats.items(), key=lambda x: x[1], reverse=True):
-        percentage = (count / total_files * 100) if total_files > 0 else 0
-        skill_content += f"- **{lang}**: {count} files ({percentage:.1f}%)\n"
-    skill_content += "\n"
-
-    # Analysis features performed
-    skill_content += "**Analysis Performed:**\n"
-    if build_api_reference:
-        skill_content += "- ✅ API Reference (C2.5)\n"
-    if build_dependency_graph:
-        skill_content += "- ✅ Dependency Graph (C2.6)\n"
-    if detect_patterns:
-        skill_content += "- ✅ Design Patterns (C3.1)\n"
+    if extract_docs and selected:
+        skill_content += _format_documentation_section(categories, selected)
     if extract_test_examples:
-        skill_content += "- ✅ Test Examples (C3.2)\n"
-    if extract_config_patterns:
-        skill_content += "- ✅ Configuration Patterns (C3.4)\n"
-    skill_content += "- ✅ Architectural Analysis (C3.7)\n"
-    if extract_docs:
-        skill_content += "- ✅ Project Documentation (C3.9)\n"
-
-    # Check if signal flow analysis was performed
-    has_signal_analysis = (output_dir / "signals" / "signal_flow.json").exists()
-    if has_signal_analysis:
-        skill_content += "- ✅ Signal Flow Analysis (C3.10)\n"
-
-    skill_content += "\n"
-
-    # Add design patterns if available
+        skill_content += _format_examples_section(output_dir)
     if detect_patterns:
-        patterns_content = _format_patterns_section(output_dir)
-        if patterns_content:
-            skill_content += patterns_content
-
-    # Add code examples if available
-    if extract_test_examples:
-        examples_content = _format_examples_section(output_dir)
-        if examples_content:
-            skill_content += examples_content
-
-    # Add API reference if available
-    if build_api_reference:
-        api_content = _format_api_section(output_dir)
-        if api_content:
-            skill_content += api_content
-
-    # Add architecture if available
-    arch_content = _format_architecture_section(output_dir)
-    if arch_content:
-        skill_content += arch_content
-
-    # Add configuration patterns if available
+        skill_content += _format_patterns_section(output_dir)
+    skill_content += _format_architecture_section(output_dir)
     if extract_config_patterns:
-        config_content = _format_config_section(output_dir)
-        if config_content:
-            skill_content += config_content
+        skill_content += _format_config_section(output_dir)
+    skill_content += _format_signal_flow_section(output_dir, results)
 
-    # Add signal flow analysis if available (C3.10)
-    signal_content = _format_signal_flow_section(output_dir, results)
-    if signal_content:
-        skill_content += signal_content
-
-    # Add project documentation if available
-    if extract_docs and docs_data:
-        docs_content = _format_documentation_section(output_dir, docs_data)
-        if docs_content:
-            skill_content += docs_content
-
-    # Available references
-    skill_content += "## 📚 Available References\n\n"
-    skill_content += "This skill includes detailed reference documentation:\n\n"
-
-    refs_added = False
-    if build_api_reference and (output_dir / "api_reference").exists():
+    # Point to files the converter produced instead of listing enabled flags.
+    if build_dependency_graph and (output_dir / "dependencies/dependency_graph.json").is_file():
         skill_content += (
-            "- **API Reference**: `references/api_reference/` - Complete API documentation\n"
+            "For cross-module changes, inspect the "
+            "[dependency graph](references/dependencies/dependency_graph.json).\n\n"
         )
-        refs_added = True
-    if build_dependency_graph and (output_dir / "dependencies").exists():
-        skill_content += (
-            "- **Dependencies**: `references/dependencies/` - Dependency graph and analysis\n"
-        )
-        refs_added = True
-    if detect_patterns and (output_dir / "patterns").exists():
-        skill_content += "- **Patterns**: `references/patterns/` - Detected design patterns\n"
-        refs_added = True
-    if extract_test_examples and (output_dir / "test_examples").exists():
-        skill_content += "- **Examples**: `references/test_examples/` - Usage examples from tests\n"
-        refs_added = True
-    if extract_config_patterns and (output_dir / "config_patterns").exists():
-        skill_content += (
-            "- **Configuration**: `references/config_patterns/` - Configuration patterns\n"
-        )
-        refs_added = True
-    if (output_dir / "architecture").exists():
-        skill_content += "- **Architecture**: `references/architecture/` - Architectural patterns\n"
-        refs_added = True
-    if extract_docs and (output_dir / "documentation").exists():
-        skill_content += (
-            "- **Documentation**: `references/documentation/` - Project documentation\n"
-        )
-        refs_added = True
-
-    if not refs_added:
-        skill_content += "No additional references generated (analysis features disabled).\n"
-
-    skill_content += "\n"
-
-    # Footer
-    skill_content += "---\n\n"
-    skill_content += "**Generated by Skill Seeker** | Codebase Analyzer with C3.x Analysis\n"
+    if (output_dir / "tutorials").is_dir():
+        skill_content += "For worked examples, see `references/tutorials/`.\n\n"
 
     # Write SKILL.md
     skill_path = output_dir / "SKILL.md"
@@ -1828,8 +1793,7 @@ def _format_patterns_section(output_dir: Path) -> str:
     if not pattern_counts:
         return ""
 
-    content = "### 🎨 Design Patterns Detected\n\n"
-    content += "*From C3.1 codebase analysis (confidence > 0.7)*\n\n"
+    content = "## Inferred design patterns (confidence ≥ 0.7)\n\n"
 
     # Top 5 pattern types
     for ptype, count in sorted(pattern_counts.items(), key=lambda x: x[1], reverse=True)[:5]:
@@ -1856,58 +1820,58 @@ def _format_examples_section(output_dir: Path) -> str:
     if not examples:
         return ""
 
-    # Filter high-value examples (complexity > 0.7)
-    high_value = [ex for ex in examples if ex.get("complexity_score", 0) > 0.7]
-
-    if not high_value:
-        # If no high complexity, take any examples
-        high_value = examples[:10]
-
-    if not high_value:
-        return ""
-
-    content = "## 📝 Code Examples\n\n"
-    content += "*High-quality examples extracted from test files (C3.2)*\n\n"
-
-    # Top 10 examples
-    for ex in sorted(high_value, key=lambda x: x.get("complexity_score", 0), reverse=True)[:10]:
-        desc = ex.get("description", "Example")
+    content = "## Examples from tests\n\n"
+    # Short, complete examples are safer than truncating a long code block.
+    previews = [ex for ex in examples if 0 < len(ex.get("code", "")) <= 600]
+    for ex in sorted(previews, key=lambda x: x.get("complexity_score", 0), reverse=True)[:2]:
         lang = ex.get("language", "python").lower()
-        code = ex.get("code", "")
-        complexity = ex.get("complexity_score", 0)
-
-        content += f"**{desc}** (complexity: {complexity:.2f})\n\n"
-        content += f"```{lang}\n{code}\n```\n\n"
-
-    content += "*See `references/test_examples/` for all extracted examples*\n\n"
+        code = ex["code"]
+        content += f"{ex.get('description', 'Example')}\n\n"
+        content += fenced_code(code, lang) + "\n\n"
+    content += "[All extracted examples](references/test_examples/test_examples.md)\n\n"
     return content
 
 
-def _format_api_section(output_dir: Path) -> str:
-    """Format API reference section."""
-    api_dir = output_dir / "api_reference"
-    if not api_dir.exists():
-        return ""
+def _format_api_section(
+    api_files: dict[str, Path], files: list[dict[str, Any]], import_counts: dict[str, int]
+) -> str:
+    """Link module names and public symbols to actual files emitted by APIReferenceBuilder."""
+    content = "## API reference\n\n"
+    entries = [item for item in files if item["file"] in api_files]
+    if len(entries) > 12:
+        # Prefer conventional entry points and widely imported modules, then
+        # give each folder a turn before showing a second file from any one.
+        def priority(item: dict) -> tuple:
+            path = Path(item["file"])
+            entry = path.stem in {"main", "__main__", "cli", "index", "app", "lib"}
+            return (not entry, -import_counts.get(item["file"], 0), len(path.parts), path)
 
-    api_md = api_dir / "api_reference.md"
-    if not api_md.exists():
-        return ""
-
-    try:
-        api_content = api_md.read_text(encoding="utf-8")
-    except Exception:
-        return ""
-
-    # Extract first section (up to 500 chars)
-    preview = api_content[:500]
-    if len(api_content) > 500:
-        preview += "..."
-
-    content = "## 🔧 API Reference\n\n"
-    content += "*Extracted from codebase analysis (C2.5)*\n\n"
-    content += preview + "\n\n"
-    content += "*See `references/api_reference/` for complete API documentation*\n\n"
-    return content
+        first_in_folder = {}
+        remaining = []
+        for item in sorted(entries, key=priority):
+            folder = Path(item["file"]).parent
+            if folder in first_in_folder:
+                remaining.append(item)
+            else:
+                first_in_folder[folder] = item
+        entries = [*first_in_folder.values(), *remaining]
+    for item in entries[:12]:
+        source = item["file"]
+        filename = api_files[source].name
+        link = reference_link(Path(source).as_posix(), f"references/api_reference/{filename}")
+        symbols = [
+            symbol["name"]
+            for kind in ("classes", "functions")
+            for symbol in item.get(kind, [])
+            if symbol.get("name") and not symbol["name"].startswith("_")
+        ]
+        content += f"- {link}"
+        if symbols:
+            content += " — " + ", ".join(f"`{name}`" for name in symbols[:4])
+        content += "\n"
+    if len(entries) > 12:
+        content += f"- {len(entries) - 12} more modules in `references/api_reference/`\n"
+    return content + "\n"
 
 
 def _format_architecture_section(output_dir: Path) -> str:
@@ -1927,7 +1891,6 @@ def _format_architecture_section(output_dir: Path) -> str:
         return ""
 
     content = "## 🏗️ Architecture Overview\n\n"
-    content += "*From C3.7 architectural analysis*\n\n"
 
     content += "**Detected Architectural Patterns:**\n\n"
     for pattern in patterns[:5]:
@@ -1964,7 +1927,6 @@ def _format_config_section(output_dir: Path) -> str:
     total_patterns = sum(len(cf.get("patterns", [])) for cf in config_files)
 
     content = "## ⚙️ Configuration Patterns\n\n"
-    content += "*From C3.4 configuration analysis*\n\n"
     content += f"**Configuration Files Analyzed:** {len(config_files)}\n"
     content += f"**Total Settings:** {total_settings}\n"
     content += f"**Patterns Detected:** {total_patterns}\n\n"
@@ -2054,129 +2016,141 @@ def _format_signal_flow_section(output_dir: Path, results: dict[str, Any]) -> st
     return content
 
 
-def _format_documentation_section(_output_dir: Path, docs_data: dict[str, Any]) -> str:
-    """Format project documentation section from extracted markdown files.
+def _doc_title(doc: dict[str, Any]) -> str:
+    """Keep source headings on one line, even in the discovery metadata."""
+    title = doc.get("title") or doc["filename"]
+    return " ".join(title.split())[:120]
 
-    Note: output_dir parameter is unused but kept for consistency with other _format_* functions.
-    Documentation data is provided via docs_data parameter.
-    """
-    if not docs_data or docs_data.get("total_files", 0) == 0:
-        return ""
 
-    categories = docs_data.get("categories", {})
-    files = docs_data.get("files", [])
+def _select_guides(docs_data: dict[str, Any]) -> tuple[dict[str, list[dict]], list[dict]]:
+    """Share the same sample of reachable guides between metadata and navigation."""
+    files = [doc for doc in docs_data.get("files", []) if doc.get("reference")]
+    # Keep small collections fully navigable. For large ones show several
+    # categories before spending the remaining space on individual guides.
+    by_category: dict[str, list[dict[str, Any]]] = {}
+    for doc in files:
+        by_category.setdefault(doc["category"], []).append(doc)
 
-    content = "## 📖 Project Documentation\n\n"
-    content += "*Extracted from markdown files in the project (C3.9)*\n\n"
-    content += f"**Total Documentation Files:** {docs_data['total_files']}\n"
-    content += f"**Categories:** {len(categories)}\n\n"
+    # Take one guide from each category per round so a large first folder
+    # cannot push setup and workflow guides off the entry point.
+    priority = {"overview": 0, "getting-started": 1, "guides": 2, "other": 4, "archive": 5}
+    categories = sorted(by_category, key=lambda category: priority.get(category, 3))
+    for guides in by_category.values():
+        guides.sort(key=lambda doc: Path(doc["filename"]).stem.lower() not in {"readme", "index"})
+    rounds = zip_longest(*(by_category[category] for category in categories))
+    selected = islice((doc for batch in rounds for doc in batch if doc), 20)
+    return {category: by_category[category] for category in categories}, list(selected)
 
-    # List documents by category (most important first)
-    priority_order = [
-        "overview",
-        "architecture",
-        "guides",
-        "workflows",
-        "features",
-        "api",
-        "examples",
-    ]
 
-    # Sort categories by priority
-    sorted_categories = []
-    for cat in priority_order:
-        if cat in categories:
-            sorted_categories.append(cat)
-    for cat in sorted(categories.keys()):
-        if cat not in sorted_categories:
-            sorted_categories.append(cat)
-
-    for category in sorted_categories[:6]:  # Limit to 6 categories in SKILL.md
-        cat_files = categories[category]
-        content += f"### {category.title()}\n\n"
-
-        # Get file details for this category
-        cat_docs = [f for f in files if f.get("category") == category]
-
-        for doc in cat_docs[:5]:  # Limit to 5 docs per category
-            title = doc.get("title") or doc.get("filename", "Unknown")
-            path = doc.get("path", "")
-
-            # Add summary if available (deep/full depth)
+def _format_documentation_section(by_category: dict[str, list[dict]], selected: list[dict]) -> str:
+    """Link to the files actually copied into the skill, with a bounded directory map."""
+    content = "## Project documentation\n\n"
+    counts = Counter(doc["category"] for doc in selected)
+    for category, guides in by_category.items():
+        count = counts[category]
+        if len(by_category) > 1:
+            label = "API" if category == "api" else category.replace("-", " ").title()
+            content += f"### {label}\n\n"
+        for doc in guides[:count]:
+            content += "- " + reference_link(_doc_title(doc), doc["reference"])
             if doc.get("ai_description"):
-                content += f"- **{title}**: {doc['ai_description']}\n"
-            elif doc.get("summary"):
-                # Extract first sentence from summary
-                summary = doc["summary"].split("\n")[0]
-                if len(summary) > 100:
-                    summary = summary[:100] + "..."
-                content += f"- **{title}**: {summary}\n"
-            else:
-                content += f"- **{title}** (`{path}`)\n"
-
-        if len(cat_files) > 5:
-            content += f"- *...and {len(cat_files) - 5} more*\n"
-
+                content += " — " + " ".join(doc["ai_description"].split())[:150]
+            content += "\n"
+        if len(guides) > count:
+            content += f"- {len(guides) - count} more in `references/documentation/{category}/`\n"
         content += "\n"
 
     # AI-enhanced topics if available
-    all_topics = []
-    for doc in files:
-        all_topics.extend(doc.get("ai_topics", []))
+    all_topics = [
+        topic
+        for guides in by_category.values()
+        for doc in guides
+        for topic in doc.get("ai_topics", [])
+    ]
 
     if all_topics:
         # Deduplicate and count
-        from collections import Counter
-
         topic_counts = Counter(all_topics)
         top_topics = [t for t, _ in topic_counts.most_common(10)]
         content += f"**Key Topics:** {', '.join(top_topics)}\n\n"
 
-    content += "*See `references/documentation/` for all project documentation*\n\n"
     return content
 
 
-def _generate_references(output_dir: Path):
-    """
-    Generate references/ directory structure by symlinking analysis output.
+def _reference_hash(path: Path) -> str:
+    """Fingerprint one rendered file without loading a large analysis twice."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
-    Creates a clean references/ directory that links to all analysis outputs.
+
+def _generate_references(output_dir: Path) -> None:
+    """Move this run's output into references and retire unchanged stale copies.
+
+    Keep a local inventory outside references so copied skills need no extra
+    state. Never use a path from the inventory as a deletion target. Walk the
+    generated folders and compare both the path and previous content hash.
     """
     references_dir = output_dir / "references"
+    inventory = output_dir / ".skill-seekers-references.json"
+    if references_dir.is_symlink() or inventory.is_symlink():
+        raise ValueError(f"Cannot refresh linked skill output under {output_dir}")
     references_dir.mkdir(exist_ok=True)
+    previous = {}
+    if inventory.is_file():
+        try:
+            data = json.loads(inventory.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                previous = data
+        except (ValueError, OSError) as exc:
+            logger.warning("Cannot read reference history, retaining old files: %s", exc)
 
-    # Map analysis directories to reference names
-    mappings = {
-        "api_reference": "api_reference",
-        "dependencies": "dependencies",
-        "patterns": "patterns",
-        "test_examples": "test_examples",
-        "tutorials": "tutorials",
-        "config_patterns": "config_patterns",
-        "architecture": "architecture",
-        "documentation": "documentation",
-    }
+    current = {}
+    for name in (
+        "api_reference",
+        "source_map",
+        "dependencies",
+        "patterns",
+        "test_examples",
+        "tutorials",
+        "config_patterns",
+        "architecture",
+        "documentation",
+    ):
+        source = output_dir / name
+        target = references_dir / name
+        if target.is_symlink() or source.is_symlink():
+            raise ValueError(f"Cannot refresh linked reference directory: {name}")
+        if source.is_dir():
+            # Merge into the existing directory. A wholesale replacement
+            # would erase any user notes alongside the generated guides.
+            target.mkdir(exist_ok=True)
+            for item in sorted(source.rglob("*")):
+                relative = item.relative_to(output_dir)
+                destination = references_dir / relative
+                if item.is_symlink() or destination.is_symlink():
+                    raise ValueError(f"Cannot refresh linked reference: {relative}")
+                if item.is_dir():
+                    destination.mkdir(exist_ok=True)
+                    continue
+                shutil.copy2(item, destination)
+                current[relative.as_posix()] = _reference_hash(destination)
+            shutil.rmtree(source)
 
-    for source, target in mappings.items():
-        source_dir = output_dir / source
-        target_dir = references_dir / target
+        if previous and target.is_dir():
+            for path in target.rglob("*"):
+                key = path.relative_to(references_dir).as_posix()
+                if key in current or key not in previous or path.is_symlink() or not path.is_file():
+                    continue
+                if _reference_hash(path) == previous[key]:
+                    path.unlink()
+                else:
+                    logger.warning("Keeping locally edited reference %s", key)
 
-        if source_dir.exists() and source_dir.is_dir():
-            # Copy directory to references/ (not symlink, for portability)
-            import shutil
-
-            if target_dir.exists():
-                shutil.rmtree(target_dir)
-
-            shutil.copytree(source_dir, target_dir)
-            logger.debug(f"Copied {source} → references/{target}")
-
-            # Clean up source directory to avoid duplication (Issue #279)
-            # SKILL.md only references references/{target}, so source dir is redundant
-            shutil.rmtree(source_dir)
-            logger.debug(f"Cleaned up duplicate {source}/ directory")
-
-    logger.info(f"✅ Generated references directory: {references_dir}")
+    inventory.write_text(json.dumps(current, sort_keys=True), encoding="utf-8")
+    logger.info("✅ Generated references directory: %s", references_dir)
 
 
 class CodebaseAnalyzer(SkillConverter):
@@ -2205,6 +2179,14 @@ class CodebaseAnalyzer(SkillConverter):
         self.doc_version = config.get("doc_version", "")
         self._results: dict[str, Any] | None = None
 
+    def _load_cached_data(self) -> None:
+        """Local analysis builds the skill during extraction, so reuse requires an existing build."""
+        entry = self.output_dir / "SKILL.md"
+        if not entry.is_file():
+            raise FileNotFoundError(
+                f"No local skill at {entry}. Run once without --skip-scrape to build it."
+            )
+
     def extract(self):
         """SkillConverter interface — delegates to analyze_codebase()."""
         self._results = analyze_codebase(
@@ -2222,6 +2204,8 @@ class CodebaseAnalyzer(SkillConverter):
             extract_config_patterns=self.extract_config_patterns,
             extract_docs=self.extract_docs,
             enhance_level=self.enhance_level,
+            agent=self.config.get("agent"),
+            agent_cmd=self.config.get("agent_cmd"),
             skill_name=self.skill_name,
             skill_description=self.skill_description,
             doc_version=self.doc_version,
