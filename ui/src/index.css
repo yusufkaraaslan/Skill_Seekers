@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import '@fontsource-variable/inter';
 
 @tailwind base;
 @tailwind components;
@@ -6,170 +6,99 @@
 
 @layer base {
   :root {
-    --background: 222 30% 4%;
-    --foreground: 210 20% 92%;
-    --card: 222 26% 6.5%;
-    --card-foreground: 210 20% 92%;
-    --popover: 222 28% 7%;
-    --popover-foreground: 210 20% 92%;
-    --primary: 187 92% 50%;
-    --primary-foreground: 222 40% 6%;
-    --secondary: 220 18% 12%;
-    --secondary-foreground: 210 20% 90%;
-    --muted: 220 16% 11%;
-    --muted-foreground: 217 12% 52%;
-    --accent: 220 18% 14%;
-    --accent-foreground: 187 92% 55%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 220 16% 15%;
-    --input: 220 16% 16%;
-    --ring: 187 92% 50%;
-    --radius: 0.5rem;
-    --sidebar-background: 222 30% 5%;
-    --sidebar-foreground: 217 12% 60%;
-    --sidebar-primary: 187 92% 50%;
-    --sidebar-primary-foreground: 222 40% 6%;
-    --sidebar-accent: 220 18% 11%;
-    --sidebar-accent-foreground: 187 92% 55%;
-    --sidebar-border: 220 16% 13%;
-    --sidebar-ring: 187 92% 50%;
+    color-scheme: dark;
+    --background: 225 17% 7%;
+    --foreground: 216 24% 95%;
+    --card: 223 16% 10%;
+    --card-foreground: var(--foreground);
+    --popover: 222 15% 13%;
+    --popover-foreground: var(--foreground);
+    --primary: 183 74% 61%;
+    --primary-foreground: 189 63% 8%;
+    --secondary: 222 13% 16%;
+    --secondary-foreground: 215 20% 90%;
+    --muted: 222 15% 13%;
+    --muted-foreground: 217 12% 66%;
+    --accent: 222 13% 18%;
+    --accent-foreground: var(--foreground);
+    --destructive: 354 91% 72%;
+    --destructive-foreground: 354 64% 10%;
+    --border: 222 12% 19%;
+    --input: 221 12% 26%;
+    --ring: var(--primary);
+    --radius: 0.75rem;
+    --sidebar-background: 225 17% 8.5%;
+    --sidebar-foreground: 217 15% 73%;
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: 186 33% 14%;
+    --sidebar-accent-foreground: 182 74% 68%;
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
   }
 
-  * {
-    @apply border-border;
-  }
-
-  html, body, #root {
-    height: 100%;
-  }
-
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Inter', system-ui, sans-serif;
+    font: 14px/1.5 'Inter Variable', system-ui, sans-serif;
     font-feature-settings: 'cv02', 'cv03', 'cv04';
   }
-
-  ::selection {
-    background: hsl(187 92% 50% / 0.25);
-  }
-
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: hsl(220 16% 20%);
-    border-radius: 4px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: hsl(187 60% 35%);
-  }
+  button, a, input, textarea, summary, select { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible,
+  [tabindex]:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  select { min-width: 0; max-width: 100%; }
+  select option { background: hsl(var(--popover)); color: hsl(var(--foreground)); }
+  ::selection { background: hsl(var(--primary) / 0.24); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--input)); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground) / 0.5); }
 }
 
-@layer utilities {
-  .font-mono-hud {
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
+@layer components {
+  .panel { @apply rounded-xl border bg-card text-card-foreground; }
+  .page-heading { @apply text-[26px] leading-8 font-semibold tracking-tight; }
+  .panel-heading { @apply text-base font-semibold tracking-tight; }
+  .field-label { @apply block text-[13px] font-medium text-foreground; }
+  .field-select {
+    @apply h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm
+      hover:border-muted-foreground/60 disabled:opacity-60;
   }
-
-  /* HUD panel with corner ticks */
-  .hud-panel {
-    position: relative;
-    background: linear-gradient(180deg, hsl(222 26% 7% / 0.9), hsl(222 28% 5.5% / 0.95));
-    border: 1px solid hsl(220 16% 15%);
+  .text-action {
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded text-[13px] font-medium
+      text-primary hover:underline underline-offset-4;
   }
-  .hud-corners::before,
-  .hud-corners::after {
-    content: '';
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    pointer-events: none;
+  .icon-button {
+    @apply inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground
+      transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50;
   }
-  .hud-corners::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1px solid hsl(187 92% 50% / 0.7);
-    border-left: 1px solid hsl(187 92% 50% / 0.7);
+  .choice {
+    @apply flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2
+      text-[13px] hover:bg-accent/70 has-[:disabled]:cursor-default has-[:disabled]:opacity-60;
   }
-  .hud-corners::after {
-    bottom: -1px;
-    right: -1px;
-    border-bottom: 1px solid hsl(187 92% 50% / 0.7);
-    border-right: 1px solid hsl(187 92% 50% / 0.7);
+  .choice [data-slot="checkbox"] { @apply mt-0.5 shrink-0; }
+  .nav-item {
+    @apply flex w-full items-center gap-3 rounded-lg px-3 py-[9px] text-sm font-medium
+      text-sidebar-foreground transition-colors hover:bg-secondary hover:text-foreground;
   }
-
-  .text-glow-cyan {
-    text-shadow: 0 0 12px hsl(187 92% 50% / 0.45);
+  .nav-item[aria-current="page"] { @apply bg-sidebar-accent text-sidebar-accent-foreground; }
+  .nav-label { @apply mb-1.5 px-3 text-xs font-medium text-muted-foreground; }
+  .nav-item svg { @apply size-[17px] shrink-0; }
+  .launch-panel {
+    background: linear-gradient(104deg, hsl(var(--card)) 38%, hsl(201 33% 13%) 100%);
   }
-
-  .bg-grid {
-    background-image:
-      linear-gradient(hsl(220 16% 12% / 0.5) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(220 16% 12% / 0.5) 1px, transparent 1px);
-    background-size: 32px 32px;
-  }
-
-  .scanline::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: repeating-linear-gradient(
-      0deg,
-      transparent 0px,
-      transparent 3px,
-      hsl(187 92% 50% / 0.012) 3px,
-      hsl(187 92% 50% / 0.012) 4px
-    );
-  }
-
-  @keyframes radar-sweep {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-  }
-  .animate-radar {
-    animation: radar-sweep 4s linear infinite;
-    transform-origin: center;
-  }
-
-  @keyframes blip-pulse {
-    0%, 100% { opacity: 0.35; r: 3; }
-    50% { opacity: 1; }
-  }
-  .animate-blip {
-    animation: blip-pulse 2s ease-in-out infinite;
-  }
-
-  @keyframes scan-bar {
-    0% { top: 0%; opacity: 0; }
-    8% { opacity: 1; }
-    92% { opacity: 1; }
-    100% { top: 100%; opacity: 0; }
-  }
-  .animate-scan-bar {
-    animation: scan-bar 2.4s ease-in-out infinite;
-  }
-
-  @keyframes dash-flow {
-    to { stroke-dashoffset: -20; }
-  }
-  .animate-dash {
-    animation: dash-flow 1s linear infinite;
-  }
-
-  @keyframes flicker-in {
-    0% { opacity: 0; transform: translateY(4px); }
-    100% { opacity: 1; transform: translateY(0); }
-  }
-  .animate-flicker {
-    animation: flicker-in 0.35s ease-out both;
-  }
-
-  .status-dot {
-    box-shadow: 0 0 6px currentColor;
-  }
+  .nav-key { @apply ml-auto text-xs text-muted-foreground opacity-0 group-hover:opacity-100; }
+  .details-toggle { @apply cursor-pointer list-none; }
+  .details-toggle::-webkit-details-marker { display: none; }
+  details[open] > .details-toggle .caret { transform: rotate(90deg); }
 }
+
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+[data-slot="checkbox"]:not([data-state="checked"]) { border-color: hsl(220 10% 42%); }
+[data-slot="button"][data-variant="default"] { font-weight: 600; }
+[data-slot="button"][data-variant="destructive"] { color: hsl(var(--destructive-foreground)); }
+[data-slot="button"][data-size="sm"] { font-size: 13px; }

@@ -23,8 +23,8 @@ const TARGET_KINDS: { id: TargetKind; label: string }[] = [
 ];
 
 const DEPTHS: { id: Depth; label: string; hint: string; estimate: string }[] = [
-  { id: 'basic', label: 'basic', hint: '1–2 min · AST + surface patterns', estimate: '1–2 min' },
-  { id: 'c3x', label: 'c3x', hint: '20–60 min · deep patterns, examples, AI guides', estimate: '20–60 min' },
+  { id: 'basic', label: 'Basic', hint: '1–2 min · AST + surface patterns', estimate: '1–2 min' },
+  { id: 'c3x', label: 'Deep analysis', hint: '20–60 min · deep patterns, examples, AI guides', estimate: '20–60 min' },
 ];
 
 const AI_MODES: AiMode[] = ['off', 'auto', 'api', 'local'];
@@ -106,10 +106,10 @@ export default function Analyze() {
   };
 
   return (
-    <div className="space-y-5 animate-flicker">
+    <div className="space-y-5">
       <SectionHeader
         title="Analyze a codebase"
-        sub={`C3.x tools over a skill, directory or repo · ${data.length} past run(s)`}
+        sub="Inspect a folder, a skill, or a GitHub repository for patterns, tests, and documentation."
       />
 
       <div className="grid grid-cols-12 gap-5">
@@ -117,14 +117,14 @@ export default function Analyze() {
           {/* ── target + depth ── */}
           <Panel className="p-5 space-y-4">
             <div>
-              <FL>target</FL>
+              <FL>Target</FL>
               <div className="mt-1 flex rounded-md border border-border overflow-hidden">
                 {TARGET_KINDS.map((k) => (
                   <button
                     key={k.id}
                     onClick={() => setTargetKind(k.id)}
                     className={cn(
-                      'flex-1 py-1.5 font-mono-hud text-[10px] transition-colors',
+                      'flex-1 py-1.5 text-xs transition-colors',
                       targetKind === k.id ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -139,7 +139,7 @@ export default function Analyze() {
                     value={dirValue}
                     onChange={(e) => setDirValue(e.target.value)}
                     placeholder="~/dev/my-project"
-                    className="h-8 font-mono-hud text-xs bg-secondary/50"
+                    className="h-8 text-xs bg-secondary/50"
                   />
                 )}
                 {targetKind === 'skill' && (
@@ -147,7 +147,7 @@ export default function Analyze() {
                     aria-label="skill"
                     value={skillValue}
                     onChange={(e) => setSkillValue(e.target.value)}
-                    className="h-8 w-full rounded border border-border bg-secondary/40 px-2 font-mono-hud text-xs outline-none focus:border-primary/50"
+                    className="h-8 w-full rounded border border-border bg-secondary/40 px-2 text-xs outline-none focus:border-primary/50"
                   >
                     <option value="">select a skill…</option>
                     {store.skills.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -159,21 +159,21 @@ export default function Analyze() {
                     value={repoValue}
                     onChange={(e) => setRepoValue(e.target.value)}
                     placeholder="facebook/react"
-                    className="h-8 font-mono-hud text-xs bg-secondary/50"
+                    className="h-8 text-xs bg-secondary/50"
                   />
                 )}
               </div>
             </div>
 
             <div>
-              <FL>depth</FL>
+              <FL>Analysis depth</FL>
               <div className="mt-1 flex rounded-md border border-border overflow-hidden">
                 {DEPTHS.map((d) => (
                   <button
                     key={d.id}
                     onClick={() => setDepth(d.id)}
                     className={cn(
-                      'flex-1 py-1.5 font-mono-hud text-[10px] transition-colors',
+                      'flex-1 py-1.5 text-xs transition-colors',
                       depth === d.id ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -181,13 +181,13 @@ export default function Analyze() {
                   </button>
                 ))}
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">{depthMeta.hint}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{depthMeta.hint}</p>
             </div>
           </Panel>
 
           {/* ── tools + options ── */}
           <Panel className="p-5 space-y-4">
-            <FL>tools</FL>
+            <FL>Tools</FL>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {TOOLS.map((t) => {
                 const active = tools.includes(t.id);
@@ -201,8 +201,8 @@ export default function Analyze() {
                   >
                     <Checkbox aria-label={t.label} checked={active} onCheckedChange={() => toggleTool(t.id)} className="mt-0.5" />
                     <div className="min-w-0">
-                      <div className="font-mono-hud text-xs font-semibold">{t.label}</div>
-                      <p className="mt-0.5 text-[10px] text-muted-foreground leading-snug">{t.hint}</p>
+                      <div className="text-sm font-medium">{t.label}</div>
+                      <p className="mt-0.5 text-xs text-muted-foreground leading-snug">{t.hint}</p>
                     </div>
                   </label>
                 );
@@ -211,17 +211,17 @@ export default function Analyze() {
 
             <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-4">
               <div>
-                <FL>languages</FL>
+                <FL>Languages</FL>
                 <Input
                   aria-label="Languages"
                   placeholder="all detected"
                   disabled
                   title="Language filtering is not exposed by the analyze API yet — every detected language is analyzed"
-                  className="mt-1 h-8 font-mono-hud text-xs bg-secondary/30 text-muted-foreground"
+                  className="mt-1 h-8 text-xs bg-secondary/30 text-muted-foreground"
                 />
               </div>
               <div>
-                <FL>min confidence</FL>
+                <FL>Minimum confidence</FL>
                 <Input
                   aria-label="Minimum confidence"
                   type="number"
@@ -231,9 +231,9 @@ export default function Analyze() {
                   value={minConfidence}
                   onChange={(e) => setMinConfidence(e.target.value)}
                   aria-invalid={minConfidenceInvalid}
-                  className="mt-1 h-8 font-mono-hud text-xs bg-secondary/50"
+                  className="mt-1 h-8 text-xs bg-secondary/50"
                 />
-                {minConfidenceInvalid && <p className="mt-1 text-[10px] text-destructive">must be between 0 and 1</p>}
+                {minConfidenceInvalid && <p className="mt-1 text-xs text-destructive">must be between 0 and 1</p>}
               </div>
               <div>
                 <FL>AI enhancement</FL>
@@ -243,7 +243,7 @@ export default function Analyze() {
                       key={m}
                       onClick={() => setAiMode(m)}
                       className={cn(
-                        'flex-1 py-1.5 font-mono-hud text-[10px] transition-colors',
+                        'flex-1 py-1.5 text-xs transition-colors',
                         aiMode === m ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:text-foreground',
                       )}
                     >
@@ -253,12 +253,12 @@ export default function Analyze() {
                 </div>
               </div>
               <div>
-                <FL>attach results to</FL>
+                <FL>Attach results to</FL>
                 <select
                   aria-label="Attach results to"
                   value={attachTo}
                   onChange={(e) => setAttachTo(e.target.value)}
-                  className="mt-1 h-8 w-full rounded border border-border bg-secondary/40 px-2 font-mono-hud text-xs outline-none focus:border-primary/50"
+                  className="mt-1 h-8 w-full rounded border border-border bg-secondary/40 px-2 text-xs outline-none focus:border-primary/50"
                 >
                   <option value="">(none)</option>
                   {store.skills.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -267,25 +267,25 @@ export default function Analyze() {
             </div>
 
             <div className="flex justify-end border-t border-border pt-4">
-              <Button disabled={runDisabled} onClick={run} className="font-mono-hud text-xs uppercase tracking-wider">
-                <Play className="mr-1.5 h-3.5 w-3.5" /> Run analysis
+              <Button disabled={runDisabled} onClick={run} className="text-xs">
+                <Play className="size-4" /> Run analysis
               </Button>
             </div>
           </Panel>
 
           {/* ── recent analyses ── */}
-          <Panel corners={false} className="overflow-hidden">
+          <Panel className="overflow-hidden">
             <div className="px-4 pt-3">
-              <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">recent analyses</span>
+              <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">recent analyses</span>
             </div>
             <div className="mt-2 overflow-x-auto" role="region" aria-label="Recent analyses table" tabIndex={0}>
               <table className="w-full min-w-[520px] text-sm">
                 <thead>
-                  <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                    <th className="px-3 py-2.5 text-left font-medium">slug</th>
-                    <th className="px-3 py-2.5 text-left font-medium">tools</th>
-                    <th className="px-3 py-2.5 text-left font-medium">started</th>
-                    <th className="px-3 py-2.5 text-left font-medium">attached to</th>
+                  <tr className="border-b border-border text-xs text-muted-foreground">
+                    <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">slug</th>
+                    <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">tools</th>
+                    <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">started</th>
+                    <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">attached to</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -294,13 +294,13 @@ export default function Analyze() {
                   )}
                   {data.map((m) => (
                     <tr key={m.slug} className="border-b border-border/60">
-                      <td className="px-3 py-2.5 font-mono-hud text-[11px]">{m.slug}</td>
-                      <td className="px-3 py-2.5 text-[11px] text-muted-foreground">
+                      <td className="px-3 py-2.5 text-xs">{m.slug}</td>
+                      <td className="px-3 py-2.5 text-xs text-muted-foreground">
                         {m.tools.join(', ') || '—'}
                         {m.skipped?.length ? <span className="ml-1 text-muted-foreground/70">(skipped: {m.skipped.join(', ')})</span> : null}
                       </td>
-                      <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{m.startedAt}</td>
-                      <td className="px-3 py-2.5 text-[11px]">
+                      <td className="px-3 py-2.5 text-xs text-muted-foreground">{m.startedAt}</td>
+                      <td className="px-3 py-2.5 text-xs">
                         {m.attachedTo ? (
                           <button onClick={() => navigate(`/skills/${m.attachedTo}`)} className="text-primary hover:underline">
                             {m.attachedTo}
@@ -316,9 +316,9 @@ export default function Analyze() {
         </div>
 
         {/* ── right: job preview ── */}
-        <Panel className="col-span-12 lg:col-span-4 h-fit p-5">
-          <SectionHeader title="Job preview" sub="What will run and roughly how long it takes" />
-          <div className="space-y-2 font-mono-hud text-[10px] text-muted-foreground">
+        <Panel className="col-span-12 lg:col-span-4 h-fit p-5 lg:sticky lg:top-5">
+          <SectionHeader compact title="Job preview" />
+          <div className="mt-4 space-y-2 text-[13px] text-muted-foreground">
             <SpecRow k="target" v={`${TARGET_KINDS.find((k) => k.id === targetKind)!.label}: ${targetValue.trim() || '—'}`} />
             <SpecRow k="tools" v={selectedTools.length ? selectedTools.join(', ') : '—'} />
             <SpecRow k="depth" v={depth} />
@@ -326,8 +326,8 @@ export default function Analyze() {
             <SpecRow k="output" v={`output/_analysis/${slug}/`} />
           </div>
           <div className="mt-4">
-            <div className="mb-1 font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">equivalent CLI (approximate)</div>
-            <pre className="overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-black/30 p-3 font-mono-hud text-[11px]">{cliCommand}</pre>
+            <div className="mb-1 text-xs text-muted-foreground">Approximate CLI command</div>
+            <pre className="overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-black/30 p-3 font-mono text-xs">{cliCommand}</pre>
           </div>
         </Panel>
       </div>
@@ -336,13 +336,13 @@ export default function Analyze() {
 }
 
 function FL({ children }: { children: ReactNode }) {
-  return <label className="flex items-center gap-2 font-mono-hud text-[10px] uppercase tracking-widest text-muted-foreground">{children}</label>;
+  return <label className="field-label">{children}</label>;
 }
 
 function SpecRow({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-border/50 pb-1.5">
-      <span className="shrink-0 uppercase tracking-widest">{k}</span>
+      <span className="shrink-0 capitalize">{k}</span>
       <span className="truncate text-foreground/80" title={v}>{v}</span>
     </div>
   );

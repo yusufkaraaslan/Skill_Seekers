@@ -68,47 +68,50 @@ def _run_cli_main(module_name: str, argv: list[str]) -> int:
         sys.argv = old_argv
 
 
-def _create_flag_argv(flags: dict[str, Any]) -> list[str]:
-    """Translate wizard flags into `create` CLI arguments."""
+def _create_flag_argv(flags: dict[str, Any], source_type: str) -> list[str]:
+    """Pass only the options used by this converter, including on retried older jobs."""
     argv: list[str] = []
     if flags.get("description"):
         argv += ["--description", str(flags["description"])]
     level = flags.get("enhance_level")
     if level is not None:
         argv += ["--enhance-level", str(level)]
-    if flags.get("preset") and flags["preset"] != "standard":
-        argv += ["--preset", str(flags["preset"])]
     if flags.get("agent"):
         argv += ["--agent", str(flags["agent"])]
     for wf in flags.get("workflows") or []:
         argv += ["--enhance-workflow", wf]
-    if flags.get("max_pages"):
-        argv += ["--max-pages", str(flags["max_pages"])]
-    if flags.get("rate_limit"):
-        argv += ["--rate-limit", str(flags["rate_limit"])]
-    if flags.get("workers") and str(flags["workers"]) != "1":
-        argv += ["--workers", str(flags["workers"])]
-    if flags.get("async_mode"):
-        argv += ["--async"]
-    if flags.get("merge_mode"):
-        argv += ["--merge-mode", str(flags["merge_mode"])]
-    if flags.get("skip_codebase"):
-        argv += ["--skip-codebase-analysis"]
-    for skip in flags.get("local_skips") or []:
-        argv.append(str(skip))
-    if flags.get("dry_run"):
-        argv += ["--dry-run"]
-    if flags.get("fresh"):
-        argv += ["--fresh"]
-    if flags.get("resume"):
-        argv += ["--resume"]
-    if flags.get("non_interactive"):
+    if flags.get("index"):
+        argv.append("--index")
+    if source_type in ("docs", "wiki"):
+        for key in ("max_pages", "rate_limit", "workers"):
+            if flags.get(key) not in (None, ""):
+                argv += ["--" + key.replace("_", "-"), str(flags[key])]
+        if flags.get("async_mode"):
+            argv.append("--async")
+        if flags.get("fresh"):
+            argv.append("--fresh")
+        if flags.get("resume"):
+            argv.append("--resume")
+    if source_type == "config":
+        if flags.get("merge_mode"):
+            argv += ["--merge-mode", str(flags["merge_mode"])]
+        if flags.get("skip_codebase"):
+            argv.append("--skip-codebase-analysis")
+    if source_type == "local":
+        # The CLI's unqualified local build includes how-to guides, while
+        # the explicit standard preset stops after the core analysis.
+        if flags.get("preset"):
+            argv += ["--preset", str(flags["preset"])]
+        argv.extend(flags.get("local_skips") or [])
+    if source_type == "github":
         argv += ["--non-interactive"]
     return argv
 
 
 def run_create(spec: dict[str, Any]) -> int:
     """Build config(s) and run the create pipeline, then package targets."""
+    from .sources import needs_unified_config
+
     entries: list[dict[str, str]] = spec["entries"]
     name = spec.get("name") or "untitled-skill"
     flags: dict[str, Any] = spec.get("flags") or {}
@@ -119,8 +122,28 @@ def run_create(spec: dict[str, Any]) -> int:
 
     progress(5, "resolving sources…")
 
-    if len(entries) > 1 or entries[0]["type"] in ("confluence", "notion", "chat"):
-        # Unified multi-source: emit a unified config JSON and run via --config
+    # Converter dry-run support varies. A workspace preview must never create a
+    # skill, replace a saved config, invoke an agent or contact a remote service.
+    if flags.get("dry_run"):
+        for entry in entries:
+            print(f"Source ({entry['type']}): {entry['input']}", flush=True)
+        print(f"Would build {output_path / 'SKILL.md'}", flush=True)
+        if len(entries) == 1 and entries[0]["type"] == "local" and flags.get("preset"):
+            print(f"Local analysis: {flags['preset']}", flush=True)
+        if flags.get("index"):
+            print("Include a portable search index and search script.", flush=True)
+        print(f"Enhancement level: {flags.get('enhance_level', 'default')}", flush=True)
+        print(f"Packages: {', '.join(targets) or 'none'}", flush=True)
+        progress(100, "Preview complete. No skill, config, or package was written.")
+        return 0
+
+    source_type = entries[0]["type"]
+    source_input = entries[0]["input"].strip()
+    if source_input.startswith("~/"):
+        source_input = str(Path(source_input).expanduser())
+    if len(entries) > 1 or needs_unified_config(source_type, source_input):
+        # Emit a unified config when the positional CLI detector can't express
+        # this source or when multiple sources must be combined.
         sources = []
         for e in entries:
             stype = SOURCE_TYPE_MAP.get(e["type"], e["type"])
@@ -133,12 +156,9 @@ def run_create(spec: dict[str, Any]) -> int:
                 value = str((cwd / Path(value).expanduser()).resolve())
             source = {"type": stype, key: value}
             if e["type"] == "github":
-                source["repo"] = (
-                    value.removeprefix("https://github.com/")
-                    .removeprefix("http://github.com/")
-                    .removesuffix(".git")
-                    .strip("/")
-                )
+                from skill_seekers.cli.source_detector import SourceDetector
+
+                source["repo"] = SourceDetector.detect(value).parsed["repo"]
             if e["type"] == "notion" and remote:
                 import re
 
@@ -160,7 +180,7 @@ def run_create(spec: dict[str, Any]) -> int:
                     "/wiki" if parts.path.startswith("/wiki/") else ""
                 )
             for option in ("max_pages", "rate_limit"):
-                if flags.get(option) not in (None, ""):
+                if stype == "documentation" and flags.get(option) not in (None, ""):
                     source[option] = (
                         float(flags[option]) if option == "rate_limit" else int(flags[option])
                     )
@@ -179,22 +199,32 @@ def run_create(spec: dict[str, Any]) -> int:
         cfg_path = configs_dir / f"{name}-unified.json"
         atomic_write(cfg_path, json.dumps(cfg, indent=2).encode("utf-8"))
         progress(10, f"wrote {cfg_path}")
-        argv = ["--config", str(cfg_path), "--name", name, *_create_flag_argv(flags)]
+        source_type, source_input = "config", str(cfg_path)
     else:
-        e = entries[0]
-        progress(10, f"source: {e['type']} · {e['input']}")
-        argv = [e["input"], "--name", name, *_create_flag_argv(flags)]
+        progress(10, f"source: {source_type} · {source_input}")
 
-    argv += ["--output", str(output_path), "--non-interactive"]
-
+    argv = ["create", source_input]
+    if source_type == "config":
+        # A single-site file supplies crawl options to a URL. Passing it as a
+        # positional config instead would require a unified "sources" array.
+        config = json.loads((cwd / source_input).read_text(encoding="utf-8"))
+        if not isinstance(config, dict):
+            raise ValueError("The config must be a JSON object.")
+        if "sources" not in config and config.get("base_url"):
+            base_url = config["base_url"]
+            if not isinstance(base_url, str) or not base_url.startswith(("http://", "https://")):
+                raise ValueError("The config needs an HTTP or HTTPS base URL.")
+            argv = ["create", base_url, "--config", source_input]
+            source_type = "docs"
+    argv += ["--name", name, "--output", str(output_path)]
+    if source_type == "html":
+        argv += ["--html-path", source_input]
+    argv.extend(_create_flag_argv(flags, source_type))
     progress(15, "launching create pipeline…")
-    code = _run_cli_main("skill_seekers.cli.create_command", argv)
+    # Use the same parser as `skill-seekers create` for source-specific flags.
+    code = _run_cli_main("skill_seekers.cli.main", argv)
     if code != 0:
         return code
-
-    if flags.get("dry_run"):
-        progress(100, "dry run complete")
-        return 0
 
     if not (output_path / "SKILL.md").is_file():
         raise RuntimeError(f"Create finished without producing {output_path / 'SKILL.md'}")

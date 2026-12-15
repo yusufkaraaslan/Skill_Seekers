@@ -5,12 +5,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import { setClis } from '@/lib/data';
+import { isActiveJob, setClis } from '@/lib/data';
 import type {
   Activity, Cli, Job, MarketSkill, Marketplace, McpTool, Project, Skill, Workflow, ConfigEntry, ConfigSource,
 } from '@/lib/data';
 import { api as client } from '@/lib/api';
-import type { AnalyzeBody, CreateSpec, SettingsPayload, SyncSettings } from '@/lib/api';
+import type { AnalyzeBody, CreateSpec, JobAck, SettingsPayload, SyncSettings } from '@/lib/api';
 
 export interface StoreState {
   ready: boolean;
@@ -30,8 +30,6 @@ export interface StoreState {
   marketSkills: MarketSkill[];
   settings: SettingsPayload | null;
   root: string;
-  skillQuery: string;
-  setSkillQuery: (q: string) => void;
 
   // ── unsaved-edit guard ──
   // BrowserRouter has no useBlocker, so client-side navigation cannot be
@@ -48,7 +46,7 @@ export interface StoreState {
   refreshSettings: () => Promise<void>;
   refreshMcp: () => Promise<void>;
 
-  create: (spec: CreateSpec) => Promise<boolean>;
+  create: (spec: CreateSpec) => Promise<string | null>;
   move: (ids: string[], dest: string) => Promise<boolean>;
   remove: (ids: string[]) => Promise<boolean>;
   port: (ids: string[], cli: string, replace: boolean) => Promise<boolean>;
@@ -72,7 +70,7 @@ export interface StoreState {
   reprobe: () => Promise<boolean>;
   syncMarket: () => Promise<boolean>;
   cancelJob: (id: string) => Promise<boolean>;
-  retryJob: (id: string) => Promise<boolean>;
+  retryJob: (id: string) => Promise<string | null>;
   restoreSkill: (id: string) => Promise<boolean>;
 
   // ── page mutations (Tasks 10–14) ──
@@ -119,7 +117,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
   const mutationRef = useRef(false);
-  const refreshRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [backendDown, setBackendDown] = useState(false);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -134,8 +131,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [markets, setMarkets] = useState<Marketplace[]>([]);
   const [marketSkills, setMarketSkills] = useState<MarketSkill[]>([]);
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
-  const [skillQuery, setSkillQuery] = useState('');
-  const runningRef = useRef(0);
+  const previousJobs = useRef<Job[]>([]);
 
   // Mirrored in a ref: confirmLeave runs inside a click handler that may have
   // been created before the last setDirty commit, and it must read the value
@@ -160,7 +156,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (inflightRef.current) return inflightRef.current;
     }
     const run = (async () => {
-      refreshRef.current = true;
       try {
         const o = await client.overview();
         setSkills(o.skills);
@@ -169,13 +164,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setClisState(o.clis);
         setClis(o.clis);
         setActivity(o.activity);
-        runningRef.current = o.jobs.filter((j) => ['running', 'queued', 'cancelling'].includes(j.status)).length;
         setBackendDown(false);
       } catch {
         setBackendDown(true);
       } finally {
         setReady(true);
-        refreshRef.current = false;
       }
     })();
     inflightRef.current = run;
@@ -223,19 +216,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshMcp();
   }, [refresh, refreshLibrary, refreshSettings, refreshMcp]);
 
-  // One awaited polling loop prevents overlapping scans and stale responses.
+  // Increase the poll frequency as soon as a job is accepted. Slower library
+  // and marketplace requests should never block a worker log update.
+  const active = jobs.some(isActiveJob);
   useEffect(() => {
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
+    const delay = active ? 1500 : 10000;
     const tick = async () => {
-      const wasRunning = runningRef.current > 0;
       await refresh();
-      if (wasRunning) await Promise.allSettled([refreshLibrary(), refreshMarket()]);
-      if (!stopped) timer = setTimeout(tick, runningRef.current > 0 ? 1500 : 10000);
+      if (!stopped) timer = setTimeout(tick, delay);
     };
-    timer = setTimeout(tick, 1500);
+    let timer = setTimeout(tick, 1500);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [refresh, refreshLibrary, refreshMarket]);
+  }, [refresh, active]);
+
+  useEffect(() => {
+    const completed = previousJobs.current.filter(j => isActiveJob(j)
+      && !jobs.some(next => next.id === j.id && isActiveJob(next)));
+    previousJobs.current = jobs;
+    if (completed.some(j => ['fetch', 'scan', 'create', 'generate-config', 'split'].includes(j.type))) void refreshLibrary();
+    if (completed.some(j => ['market-sync', 'publish', 'install'].includes(j.type))) void refreshMarket();
+  }, [jobs, refreshLibrary, refreshMarket]);
 
   const act = useCallback(
     async (fn: () => Promise<unknown>, ok?: string, then?: () => Promise<void>) => {
@@ -249,26 +250,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await then?.();
         return true;
       } catch (e) {
-        toast.error('operation failed', { description: e instanceof Error ? e.message : String(e) });
+        toast.error('Operation failed', { description: e instanceof Error ? e.message : String(e) });
         return false;
       } finally { mutationRef.current = false; setPending(false); }
     },
     [refresh],
   );
 
+  // Creation and retry take the user to the exact worker that accepted the job.
+  const queueJob = async (submit: () => Promise<JobAck>, message: string) => {
+    let id = '';
+    const accepted = await act(async () => {
+      const response = await submit();
+      id = response.job?.id ?? '';
+    }, message);
+    return accepted ? id : null;
+  };
+
   const value: StoreState = {
     ready, pending, sectionErrors, backendDown, skills, jobs, projects, clis, activity, mcpTools, workflows,
     sources, entries, markets, marketSkills, settings,
     root: settings?.root ?? '',
-    skillQuery, setSkillQuery,
     dirty, setDirty, confirmLeave,
     refresh, refreshLibrary, refreshMarket, refreshSettings, refreshMcp,
 
-    create: (spec) =>
-      act(
-        () => client.create(spec),
-        `Create job launched: ${spec.name || 'auto'}`,
-      ),
+    create: spec => queueJob(() => client.create(spec), spec.flags.dry_run ? 'Preview queued' : 'Build queued'),
     move: (ids, dest) =>
       act(() => client.moveSkills(ids, dest), `Moved ${ids.length} skill(s)`),
     remove: (ids) =>
@@ -276,11 +282,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     port: (ids, cli, replace) =>
       act(() => client.portSkills(ids, cli, replace), `Porting ${ids.length} skill(s) → ${cli}`),
     enhance: (id) =>
-      act(() => client.enhanceSkill(id), `Enhancing ${id}`),
+      act(() => client.enhanceSkill(id), 'Enhancement queued'),
     packageSkill: (id, targets = ['claude']) =>
-      act(() => client.packageSkill(id, targets), `Packaging ${id} → ${targets.join(', ')}`),
+      act(() => client.packageSkill(id, targets), 'Packaging queued. See Jobs for downloads.'),
     saveContent: (id, content, revision) =>
-      act(() => client.saveSkillContent(id, content, revision), `Saved ${id}/SKILL.md`),
+      act(() => client.saveSkillContent(id, content, revision), 'Saved SKILL.md'),
     addProject: (path) =>
       act(() => client.addProject(path), 'Project added — scan queued'),
     rescan: (id) =>
@@ -305,14 +311,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       act(() => client.installMarketItem(s.path, s.kind, targets, replace), `Installing ${s.name}`, refreshMarket),
     syncMarket: () => act(() => client.syncMarketplaces(), 'Marketplace sync queued'),
     cancelJob: (id) => act(() => client.cancelJob(id), 'Cancellation requested'),
-    retryJob: (id) => act(() => client.retryJob(id), 'Retry queued'),
+    retryJob: id => queueJob(() => client.retryJob(id), 'Retry queued'),
     restoreSkill: (id) => act(() => client.restoreSkill(id), 'Skill restored'),
     publish: (skillName, marketplace) =>
       act(() => client.publishSkill(skillName, marketplace), `publish_to_marketplace queued`),
     setKey: (name, value) =>
       act(() => client.setKey(name, value), `${name} saved`, refreshSettings),
     setDefaults: (s) =>
-      act(() => client.setDefaults(s), 'Defaults saved', refreshSettings),
+      act(() => client.setDefaults(s), 'Defaults saved', async () => {
+        void refreshLibrary();
+        await refreshSettings();
+      }),
     reprobe: () =>
       act(async () => {
         const r = await client.reprobe();

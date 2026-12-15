@@ -128,3 +128,145 @@ test('a mutation refetches after an in-flight poll instead of keeping stale rows
   await page.waitForTimeout(2000);
   await expect(row).toHaveCount(0);
 });
+
+test('Overview carries a source into a build-only draft and opens the accepted job', async ({ page }) => {
+  await page.route('**/api/sources/detect', route => route.fulfill({ json: { type: 'github', name: 'orchard' } }));
+  let request;
+  await page.route('**/api/create', route => {
+    request = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true, job: jobs[1], name: 'orchard' } });
+  });
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Skill source' }).fill('team/orchard');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('textbox', { name: /source 1/ })).toHaveValue('team/orchard');
+  await expect(page.getByText('Detected GitHub repo')).toBeVisible();
+  await expect(page.getByText('custom-output/orchard/SKILL.md')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Claude Skill (.zip)' })).toBeHidden();
+  await page.getByRole('button', { name: 'Build skill' }).click();
+  await expect(page).toHaveURL(/\/jobs\/job-1$/);
+  await expect(page.locator('article')).toHaveCount(1);
+  expect(request).toMatchObject({
+    entries: [{ type: 'auto', input: 'team/orchard' }], targets: [],
+    flags: { agent: 'kimi', workflows: [], enhance_level: 0, dry_run: false },
+  });
+  await nav(page, 'Create');
+  await expect(page.getByRole('textbox', { name: /source 1/ })).toHaveValue('');
+});
+
+test('Create waits for source detection and warns before replacing a skill', async ({ page }) => {
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/sources/detect', async route => {
+    await waiting;
+    await route.fulfill({ json: { type: 'docs', name: 'skill-1' } });
+  });
+  await page.goto('/create');
+  await page.getByRole('textbox', { name: /source 1/ }).fill('https://docs.skill-1.test');
+  const build = page.getByRole('button', { name: 'Build skill' });
+  await expect(build).toBeDisabled();
+  await expect(page.getByText('Checking source…')).toBeVisible();
+  release();
+  await expect(page.getByText(/Building may replace your edits/)).toBeVisible();
+  await expect(build).toBeEnabled();
+  const name = page.getByRole('textbox', { name: 'Skill name' });
+  await name.fill('!!!');
+  await expect(build).toBeDisabled();
+  await name.fill('New skill');
+  await expect(page.getByText(/Building may replace your edits/)).toHaveCount(0);
+  await expect(page.getByText('custom-output/new-skill/SKILL.md')).toBeVisible();
+  await expect(build).toBeEnabled();
+});
+
+test('analysis presets follow the local source and stay out of website jobs', async ({ page }) => {
+  await page.route('**/api/sources/detect', route => {
+    const type = route.request().postDataJSON().input === './docs' ? 'local' : 'docs';
+    return route.fulfill({ json: { type, name: 'guides' } });
+  });
+  await page.goto('/create');
+  const source = page.getByRole('textbox', { name: /source 1/ });
+  await source.fill('./docs');
+  await page.getByText('Advanced', { exact: true }).click();
+  const preset = page.getByRole('combobox', { name: 'Analysis preset' });
+  await expect(preset).toHaveValue('standard');
+  await preset.selectOption('quick');
+  await page.getByText('View job JSON').click();
+  const spec = page.locator('aside pre');
+  await expect(spec).toContainText('"preset": "quick"');
+  await source.fill('https://example.org');
+  await expect(page.getByText('Website crawling')).toBeVisible();
+  await expect(preset).toHaveCount(0);
+  await expect(spec).not.toContainText('"preset"');
+  await source.fill('./docs');
+  await expect(preset).toHaveValue('quick');
+});
+
+test('running a job again opens the new job and keeps the old one in history', async ({ page }) => {
+  await page.route('**/api/jobs/job-1/retry', route => route.fulfill({ json: { ok: true, job: jobs[0] } }));
+  await page.goto('/jobs/job-1');
+  await page.getByRole('button', { name: 'Run again' }).click();
+  await expect(page).toHaveURL(/\/jobs\/job-0$/);
+  await expect(page.locator('article')).toContainText('Build 0');
+  await page.goBack();
+  await expect(page.locator('article')).toContainText('Build 1');
+});
+
+test('source and build controls are visible on a phone without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/create');
+  await expect(page.getByRole('textbox', { name: /source 1/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Build skill' })).toBeInViewport({ ratio: 1 });
+});
+
+test('multiple sources and selected packages survive a failed submission and a preview', async ({ page }) => {
+  let request;
+  let first = true;
+  await page.route('**/api/sources/detect', route => route.fulfill({ json: { type: 'docs', name: 'orchard' } }));
+  await page.route('**/api/create', route => {
+    request = route.request().postDataJSON();
+    if (first) {
+      first = false;
+      return route.fulfill({ status: 400, json: { detail: 'Invalid build options' } });
+    }
+    return route.fulfill({ json: { ok: true, job: jobs[0], name: 'orchard' } });
+  });
+  await page.goto('/create');
+  await page.getByRole('textbox', { name: /source 1/ }).fill('https://docs.orchard.test');
+  await page.getByRole('button', { name: 'Add source' }).click();
+  await page.getByLabel('Source type 2').selectOption('pdf');
+  await page.getByRole('textbox', { name: /source 2/ }).fill('./harvest.pdf');
+  await page.getByText('Package formats', { exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Find a package format' }).fill('markdown');
+  await page.getByRole('checkbox', { name: 'Markdown' }).check();
+  await page.getByText('Advanced', { exact: true }).click();
+  await page.getByRole('checkbox', { name: /SQLite/ }).check();
+  await page.getByRole('button', { name: 'Build skill' }).click();
+  await expect(page.getByText('Invalid build options')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /source 2/ })).toHaveValue('./harvest.pdf');
+  await page.getByRole('checkbox', { name: 'Preview only' }).check();
+  await page.getByRole('button', { name: 'Preview build' }).click();
+  await expect(page).toHaveURL(/\/jobs\/job-0$/);
+  expect(request).toMatchObject({
+    entries: [{ type: 'auto', input: 'https://docs.orchard.test' }, { type: 'pdf', input: './harvest.pdf' }],
+    targets: ['markdown'], flags: { dry_run: true, index: true, merge_mode: 'rule-based' },
+  });
+  await nav(page, 'Overview');
+  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue('https://docs.orchard.test');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('textbox', { name: /source 2/ })).toHaveValue('./harvest.pdf');
+  await expect(page.getByRole('button', { name: 'Remove Markdown' })).toBeVisible();
+});
+
+test('recent skills sort by file time and filters survive reload', async ({ page }) => {
+  const inventory = skills.slice(0, 3).map((s, i) => ({ ...s, modifiedAt: 1700000000 + i, quality: i === 1 ? 52 : 90 }));
+  await page.route('**/api/overview', route => route.fulfill({ json: { ...payloads['/api/overview'] as object, skills: inventory } }));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^Actions for/ }).first()).toHaveAccessibleName('Actions for skill-2');
+  await page.getByRole('button', { name: /Review/ }).click();
+  await expect(page).toHaveURL(/skills\?quality=low/);
+  await page.reload();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody')).toContainText('skill-1');
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(3);
+});

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import {
   CliChip, InstallSet, OriginTag, Pager, Panel, QualityMeter, ScopeTag, StatusPill,
@@ -21,12 +21,15 @@ import {
 import { usePagination } from '@/hooks/use-pagination';
 import { api } from '@/lib/api';
 import type { EnhanceStatus, SkillDetail } from '@/lib/api';
-import { EXPORT_TARGETS, SOURCE_META, fmtSize, qualityColor } from '@/lib/data';
+import { SourceIcon } from '@/components/source-icon';
+import { TargetPicker, SelectedItems } from '@/components/target-picker';
+import { targetLabel, SOURCE_META, fmtSize, qualityColor } from '@/lib/data';
 import type { CliId, Job, SkillFile } from '@/lib/data';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import {
-  ArrowLeftRight, Copy, FolderInput, MoreHorizontal, Package, Pencil, Sparkles, Trash2, UploadCloud,
+  ArrowLeftRight, Copy, FolderInput, MoreHorizontal, Package, Pencil, Sparkles, Trash2, ArrowLeft,
 } from 'lucide-react';
 
 // ── static tables ───────────────────────────────────────────────────────────
@@ -117,18 +120,13 @@ function fileKind(path: string): string {
 // ── small shared presentation bits ──────────────────────────────────────────
 
 function CardTitle({ children }: { children: ReactNode }) {
-  return (
-    <div className="mb-3 flex items-center gap-2">
-      <span className="inline-block h-3.5 w-[3px] bg-primary shadow-[0_0_8px_hsl(187_92%_50%/0.8)]" />
-      <h3 className="font-mono-hud text-[12px] font-semibold uppercase tracking-[0.18em]">{children}</h3>
-    </div>
-  );
+  return <h2 className="panel-heading mb-3">{children}</h2>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1 min-w-0">
-      <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{label}</div>
+      <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">{label}</div>
       <div className="break-all text-[13px]">{children}</div>
     </div>
   );
@@ -137,8 +135,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5 px-4 py-3">
-      <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{label}</span>
-      <div className="font-mono-hud text-[13px]">{children}</div>
+      <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">{label}</span>
+      <div className="text-[13px]">{children}</div>
     </div>
   );
 }
@@ -147,7 +145,7 @@ function Bar({ score }: { score: number }) {
   const color = qualityColor(score);
   return (
     <div className="h-[3px] w-full overflow-hidden rounded-full bg-secondary">
-      <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, score))}%`, background: `hsl(${color})`, boxShadow: `0 0 6px hsl(${color})` }} />
+      <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, score))}%`, background: `hsl(${color})` }} />
     </div>
   );
 }
@@ -165,13 +163,21 @@ export default function SkillPage({ id }: { id: string }) {
   const [detail, setDetail] = useState<SkillDetail | null>(null);
   const [history, setHistory] = useState<Job[]>([]);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  // Direct links can request a specific action. Keep subsequent tab changes
+  // on the canonical skill URL without adding browser history entries.
+  const location = useLocation();
+  const action = new URLSearchParams(location.search).get('action') ?? location.state?.skillAction;
+  const setAction = (skillAction: string) =>
+    navigate(location.pathname, { state: { skillAction }, replace: true });
+  const tab = action === 'edit' || action === 'view' ? 'content'
+    : TABS.find(([id]) => id === action)?.[0] ?? 'overview';
+  const editing = action === 'edit';
+  const setEditing = (value: boolean) => setAction(value ? 'edit' : 'view');
 
   // SKILL.md + file list share one payload, fetched the first time either tab
   // is opened rather than on mount (a skill can carry a very large SKILL.md).
   const [content, setContent] = useState<{ content: string; revision: string; files?: SkillFile[] } | null>(null);
   const [contentError, setContentError] = useState('');
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
 
   const [moveOpen, setMoveOpen] = useState(false);
@@ -202,17 +208,7 @@ export default function SkillPage({ id }: { id: string }) {
   }, [id, needsContent, content, contentError]);
 
   const dirty = content !== null && editing && draft !== content.content;
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-  // beforeunload only covers a full page load. Client-side navigation (sidebar,
-  // header search, breadcrumb) reads this instead.
-  const { setDirty } = store;
-  useEffect(() => { setDirty(dirty); }, [dirty, setDirty]);
-  useEffect(() => () => setDirty(false), [setDirty]);
+  useUnsavedChanges(dirty);
 
   // A config path in the sidecar is only a link when the library actually holds
   // that config; otherwise it stays plain text.
@@ -231,8 +227,9 @@ export default function SkillPage({ id }: { id: string }) {
   };
 
   const changeTab = (next: string) => {
-    if (dirty && !leaveEditor()) return;
-    setTab(next);
+    if (dirty && !store.confirmLeave()) return;
+    if (editing) setDraft(content?.content ?? '');
+    setAction(next);
   };
 
   const save = async () => {
@@ -261,55 +258,38 @@ export default function SkillPage({ id }: { id: string }) {
   if (!detail) return <p role="status">Loading skill…</p>;
 
   const owned = detail.origin === 'seeker' && detail.editable !== false;
-  const source = SOURCE_META[detail.sourceType] ?? { label: detail.sourceType, icon: '◆' };
+  const source = SOURCE_META[detail.sourceType] ?? { label: detail.sourceType };
   const lastJob = history[0];
 
   return (
-    <div className="space-y-4 animate-flicker">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-mono-hud text-[11px] uppercase tracking-[0.15em]">
-        <button onClick={() => { if (store.confirmLeave()) navigate('/skills'); }} className="text-primary hover:underline">‹ Skills</button>
-        <span className="text-muted-foreground">/ {detail.name}</span>
+    <div className="space-y-5">
+      <nav aria-label="Breadcrumb">
+        <button onClick={() => { if (store.confirmLeave()) navigate('/skills'); }} className="text-action"><ArrowLeft size={15} />All skills</button>
       </nav>
-
-      <Panel className="p-5">
-        {/* ── header ── */}
+      <div>
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/[0.08] font-mono-hud text-lg text-primary/80">
-            {source.icon}
-          </div>
-          <div className="min-w-0 flex-1">
+          <SourceIcon type={detail.sourceType} className="size-11" />
+          <div className="min-w-0 flex-1 basis-52">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold tracking-tight">{detail.name}</h1>
-              <ScopeTag scope={detail.scope} project={store.projects.find((p) => p.id === detail.projectId)?.name} />
-              <OriginTag origin={detail.origin} pluginName={detail.pluginName} />
-              <span className="font-mono-hud text-[10px] text-muted-foreground">
-                v{detail.version} · {source.label} · updated {detail.updatedAt}
-              </span>
+              <h1 className="page-heading">{detail.name}</h1>
+              {!owned && <OriginTag origin={detail.origin} pluginName={detail.pluginName} />}
             </div>
-            <p className="mt-1.5 max-w-[720px] text-[13px] text-muted-foreground">{detail.description}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+              <ScopeTag scope={detail.scope} project={store.projects.find(p => p.id === detail.projectId)?.name} />
+              <span>{source.label}</span><span>v{detail.version}</span><span>Updated {detail.updatedAt}</span>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {owned && (
-              <Button size="sm" disabled={store.pending} onClick={() => store.enhance(id)} className="font-mono-hud text-[11px] uppercase tracking-wider">
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" /> Enhance
-              </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={() => changeTab('export')} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Package className="mr-1.5 h-3.5 w-3.5" /> Package
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => changeTab('installs')} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" /> Install to CLI
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => changeTab('export')} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <UploadCloud className="mr-1.5 h-3.5 w-3.5" /> Upload
-            </Button>
-            <DropdownMenu>
+            {owned && tab !== 'content' && <Button size="sm" onClick={() => setEditing(true)}><Pencil />Edit SKILL.md</Button>}
+            {tab !== 'export' && <Button size="sm" variant="outline" onClick={() => changeTab('export')}><Package />Package</Button>}
+            {tab !== 'installs' && <Button size="sm" variant="outline" onClick={() => changeTab('installs')}><ArrowLeftRight />Install to CLI</Button>}
+            {owned && <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button aria-label="More actions" className="rounded border border-border p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52 font-mono-hud text-xs">
+              <DropdownMenuContent align="end" className="w-52 text-xs">
                 <DropdownMenuItem disabled={!owned} onClick={() => setMoveOpen(true)}>
                   <FolderInput className="mr-2 h-3.5 w-3.5" /> Move to…
                 </DropdownMenuItem>
@@ -318,24 +298,26 @@ export default function SkillPage({ id }: { id: string }) {
                   <Trash2 className="mr-2 h-3.5 w-3.5" /> Archive skill
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </div>
         </div>
 
-        {/* ── stats strip ── */}
-        <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded border border-border bg-border sm:grid-cols-3 lg:grid-cols-5">
-          <div className="bg-card"><Stat label="quality"><QualityMeter q={detail.quality} /></Stat></div>
-          <div className="bg-card"><Stat label="footprint">{fmtSize(detail.sizeKb)}</Stat></div>
-          <div className="bg-card"><Stat label="files">{detail.fileCount}</Stat></div>
-          <div className="bg-card"><Stat label="installed in"><InstallSet installs={detail.installs} /></Stat></div>
+        {tab === 'overview' && <>
+          {detail.description && <p className="mt-4 max-w-4xl text-sm text-muted-foreground">{detail.description}</p>}
+          <Panel className="mt-5 grid grid-cols-2 gap-px overflow-hidden bg-border sm:grid-cols-3 lg:grid-cols-5">
+          <div className="bg-card"><Stat label="Quality"><QualityMeter q={detail.quality} /></Stat></div>
+          <div className="bg-card"><Stat label="Size">{fmtSize(detail.sizeKb)}</Stat></div>
+          <div className="bg-card"><Stat label="Files">{detail.fileCount}</Stat></div>
+          <div className="bg-card"><Stat label="Installed on"><InstallSet installs={detail.installs} /></Stat></div>
           <div className="bg-card">
-            <Stat label="last job">
+            <Stat label="Latest job">
               {lastJob
-                ? <span className="flex flex-wrap items-center gap-2"><StatusPill status={lastJob.status} /><span className="text-muted-foreground">{lastJob.type}</span></span>
-                : <span className="text-muted-foreground">none</span>}
+                ? <button className="text-action capitalize" onClick={() => navigate('/jobs/' + encodeURIComponent(lastJob.id))}>{lastJob.type}<StatusPill status={lastJob.status} /></button>
+                : <span className="text-muted-foreground">None</span>}
             </Stat>
           </div>
-        </div>
+          </Panel>
+        </>}
 
         {/* ── tabs ── */}
         <Tabs value={tab} onValueChange={changeTab} className="mt-5">
@@ -345,7 +327,7 @@ export default function SkillPage({ id }: { id: string }) {
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-2 font-mono-hud text-[11px] uppercase tracking-[0.12em] text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  className="flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
                 >
                   {label}
                 </TabsTrigger>
@@ -367,7 +349,7 @@ export default function SkillPage({ id }: { id: string }) {
             <ContentTab
               content={content}
               error={contentError}
-              editing={editing}
+              editing={owned && editing}
               owned={owned}
               draft={draft}
               onDraft={setDraft}
@@ -401,20 +383,20 @@ export default function SkillPage({ id }: { id: string }) {
             <HistoryTab history={history} />
           </TabsContent>
         </Tabs>
-      </Panel>
+      </div>
 
       {/* ── move ── */}
       <Dialog open={moveOpen} onOpenChange={(open) => { if (!open && !store.pending) setMoveOpen(false); }}>
-        <DialogContent className="!fixed hud-panel border-border sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-mono-hud text-sm uppercase tracking-[0.2em] text-primary">// move {detail.name}</DialogTitle>
+            <DialogTitle>Move {detail.name}</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Organize the skill within this HUD. Project assignment does not change CLI installation paths or which sessions load it.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">
-            {[{ id: 'global', name: '◈ Global', path: 'Unassigned in this workspace' },
-              ...store.projects.map((p) => ({ id: p.id, name: `▣ ${p.name}`, path: p.path }))].map((dest) => (
+            {[{ id: 'global', name: 'Global', path: 'Unassigned in this workspace' },
+              ...store.projects.map((p) => ({ id: p.id, name: p.name, path: p.path }))].map((dest) => (
               <button
                 key={dest.id}
                 disabled={store.pending}
@@ -422,8 +404,8 @@ export default function SkillPage({ id }: { id: string }) {
                 className="flex w-full items-center justify-between rounded border border-border bg-secondary/40 px-3 py-2.5 text-left transition-colors hover:border-primary/50 disabled:opacity-50"
               >
                 <span>
-                  <span className="block font-mono-hud text-xs font-semibold">{dest.name}</span>
-                  <span className="block font-mono-hud text-[10px] text-muted-foreground">{dest.path}</span>
+                  <span className="block text-xs font-semibold">{dest.name}</span>
+                  <span className="block text-xs text-muted-foreground">{dest.path}</span>
                 </span>
                 <FolderInput className="h-3.5 w-3.5 text-muted-foreground" />
               </button>
@@ -434,10 +416,10 @@ export default function SkillPage({ id }: { id: string }) {
 
       {/* ── archive ── */}
       <AlertDialog open={archiveOpen} onOpenChange={setArchiveOpen}>
-        <AlertDialogContent className="!fixed hud-panel border-border">
+        <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="font-mono-hud text-sm uppercase tracking-[0.2em] text-destructive">
-              // archive {detail.name}?
+            <AlertDialogTitle className="text-sm text-destructive">
+              Archive {detail.name}?
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-muted-foreground">
               Moves the source files to the recoverable archive and removes the copies Seeker installed from this source.
@@ -445,10 +427,10 @@ export default function SkillPage({ id }: { id: string }) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="font-mono-hud text-xs">Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="text-xs">Cancel</AlertDialogCancel>
             <AlertDialogAction
               disabled={store.pending}
-              className="bg-destructive font-mono-hud text-xs uppercase tracking-wider text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-xs text-destructive-foreground hover:bg-destructive/90"
               onClick={async (e) => { e.preventDefault(); if (await store.remove([id])) { setArchiveOpen(false); navigate('/skills'); } }}
             >
               Archive
@@ -470,15 +452,15 @@ function OverviewTab({ detail, history, source, configHref, onTab }: {
   onTab: (tab: string) => void;
 }) {
   const navigate = useNavigate();
-  const created = history.find((j) => j.type === 'create');
+  const created = history.find(j => j.type === 'create' && j.status === 'done');
   const status = detail.enhanceStatus;
   const enhancedAt = readString(status, 'timestamp');
   const enhanceState = readString(status, 'status');
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="p-4">
-        <CardTitle>Provenance</CardTitle>
+      <Panel className="p-4">
+        <CardTitle>Skill details</CardTitle>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="source">
             <span className="text-muted-foreground">{source} · </span>{detail.source}
@@ -491,21 +473,22 @@ function OverviewTab({ detail, history, source, configHref, onTab }: {
             </Field>
           )}
           <Field label="location">{detail.dir ?? '—'}</Field>
-          <Field label="built by">
-            {created ? `job ${created.type} · ${created.startedAt}` : <span className="text-muted-foreground">not built in this workspace</span>}
+          <Field label="Last build">
+            {created ? <button className="text-action" onClick={() => navigate('/jobs/' + encodeURIComponent(created.id))}>{created.startedAt}</button>
+              : <span className="text-muted-foreground">No recorded build</span>}
           </Field>
           <Field label="enhancement">
             {enhanceState
               ? `${enhanceState}${enhancedAt ? ` · ${enhancedAt}` : ''}`
-              : <span className="text-muted-foreground">no enhancement pass recorded</span>}
+              : <span className="text-muted-foreground">No enhancement recorded</span>}
           </Field>
           <Field label="tags">
-            {detail.tags.length ? detail.tags.join(', ') : <span className="text-muted-foreground">none</span>}
+            {detail.tags.length ? detail.tags.join(', ') : <span className="text-muted-foreground">None</span>}
           </Field>
         </div>
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Quality breakdown</CardTitle>
         {detail.qualityBreakdown.length === 0 && (
           <p className="text-xs text-muted-foreground">No quality report yet — run a check from the Analysis tab.</p>
@@ -513,7 +496,7 @@ function OverviewTab({ detail, history, source, configHref, onTab }: {
         <div className="space-y-3">
           {detail.qualityBreakdown.map((dim) => (
             <div key={dim.label} className="space-y-1.5">
-              <div className="flex items-center justify-between font-mono-hud text-[11px]">
+              <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">{QUALITY_LABEL[dim.label] ?? dim.label}</span>
                 <span style={{ color: `hsl(${qualityColor(dim.score)})` }}>{dim.score}</span>
               </div>
@@ -523,21 +506,21 @@ function OverviewTab({ detail, history, source, configHref, onTab }: {
         </div>
       </Panel>
 
-      <Panel corners={false} className="p-4 lg:col-span-2">
-        <CardTitle>Recent ops on this skill</CardTitle>
+      <Panel className="p-4 lg:col-span-2">
+        <CardTitle>Recent jobs</CardTitle>
         {history.length === 0 && <p className="text-xs text-muted-foreground">No jobs have touched this skill yet.</p>}
         <div className="space-y-2">
           {history.slice(0, 4).map((job) => (
             <div key={job.id} className="flex flex-wrap items-center gap-3 border-b border-border/60 pb-2 text-[13px] last:border-0">
-              <time className="font-mono-hud text-[11px] text-muted-foreground">{job.startedAt}</time>
-              <span className="font-mono-hud text-[11px] uppercase tracking-wider text-primary">{job.type}</span>
+              <time className="text-xs text-muted-foreground">{job.startedAt}</time>
+              <span className="text-xs text-primary">{job.type}</span>
               <span className="min-w-0 flex-1 break-words text-muted-foreground">{job.detail}</span>
               <StatusPill status={job.status} />
             </div>
           ))}
         </div>
         {history.length > 0 && (
-          <button className="mt-3 font-mono-hud text-[11px] uppercase tracking-wider text-primary hover:underline" onClick={() => onTab('history')}>
+          <button className="mt-3 text-xs text-primary hover:underline" onClick={() => onTab('history')}>
             Full history →
           </button>
         )}
@@ -561,25 +544,25 @@ function ContentTab({ content, error, editing, owned, draft, onDraft, onEdit, on
 }) {
   const { pending } = useStore();
   return (
-    <Panel corners={false} className="p-4">
+    <Panel className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <CardTitle>SKILL.md</CardTitle>
-        <span className="font-mono-hud text-[10px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {content ? `revision ${content.revision.slice(0, 8)}… · ${content.content.length} chars` : ''}
         </span>
         <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="outline" disabled={!content} onClick={() => content && copyText(content.content)} className="font-mono-hud text-[11px] uppercase tracking-wider">
-            <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy
+          <Button size="sm" variant="outline" disabled={!content} onClick={() => content && copyText(editing ? draft : content.content)} className="text-xs">
+            <Copy className="size-4" /> Copy
           </Button>
           {owned && !editing && (
-            <Button size="sm" disabled={!content || pending} onClick={onEdit} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+            <Button size="sm" disabled={!content || pending} onClick={onEdit} className="text-xs">
+              <Pencil className="size-4" /> Edit
             </Button>
           )}
           {owned && editing && (
             <>
-              <Button size="sm" variant="outline" disabled={pending} onClick={onCancel} className="font-mono-hud text-[11px] uppercase tracking-wider">Cancel</Button>
-              <Button size="sm" disabled={pending} onClick={onSave} className="font-mono-hud text-[11px] uppercase tracking-wider">Save</Button>
+              <Button size="sm" variant="outline" disabled={pending} onClick={onCancel} className="text-xs">Cancel</Button>
+              <Button size="sm" disabled={pending} onClick={onSave} className="text-xs">Save</Button>
             </>
           )}
         </div>
@@ -593,13 +576,13 @@ function ContentTab({ content, error, editing, owned, draft, onDraft, onEdit, on
             value={draft}
             onChange={(e) => onDraft(e.target.value)}
             spellCheck={false}
-            className="min-h-96 w-full rounded border border-border bg-background p-3 font-mono-hud text-sm outline-none focus:border-primary/50"
+            className="min-h-96 w-full rounded border border-border bg-background p-3 font-mono text-sm outline-none focus:border-primary/50"
           />
-        : <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-4 font-mono-hud text-sm">{content.content}</pre>
+        : <pre tabIndex={0} className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-4 font-mono text-sm">{content.content}</pre>
       )}
       {owned && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Saves are revision-checked: if another process changes the file first, your draft stays open and you reload before saving.
+          If another process changes the file, your draft stays open so you can review the changes before saving.
         </p>
       )}
       {!owned && (
@@ -621,28 +604,28 @@ function FilesTab({ id, files, loading, error, total }: {
   const pager = usePagination(files, 'skill-files', id);
   if (error) return <p role="alert" className="rounded border border-destructive p-3">{error}</p>;
   if (loading) return <p role="status">Loading file list…</p>;
-  if (!files.length) return <Panel corners={false} className="p-6"><p className="text-sm text-muted-foreground">This skill is a single file — no bundled references, scripts or assets.</p></Panel>;
+  if (!files.length) return <Panel className="p-6"><p className="text-sm text-muted-foreground">This skill is a single file — no bundled references, scripts or assets.</p></Panel>;
 
   return (
-    <Panel corners={false} className="overflow-hidden">
+    <Panel className="overflow-hidden">
       <div className="overflow-x-auto" role="region" aria-label="Skill files" tabIndex={0}>
         <table className="w-full min-w-[520px] text-sm">
           <thead>
-            <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              <th className="px-3 py-2.5 text-left font-medium">path</th>
-              <th className="px-3 py-2.5 text-left font-medium">kind</th>
-              <th className="px-3 py-2.5 text-left font-medium">size</th>
-              <th className="w-24 px-3 py-2.5" />
+            <tr className="border-b border-border text-xs text-muted-foreground">
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">path</th>
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">kind</th>
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">size</th>
+              <th className="w-24 px-3 py-2.5"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {pager.slice.map((file) => (
               <tr key={file.path} className="border-b border-border/60">
-                <td className="break-all px-3 py-2.5 font-mono-hud text-[12px]">{file.path}</td>
-                <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{fileKind(file.path)}</td>
-                <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{file.size}</td>
+                <td className="break-all px-3 py-2.5 text-xs">{file.path}</td>
+                <td className="px-3 py-2.5 text-xs text-muted-foreground">{fileKind(file.path)}</td>
+                <td className="px-3 py-2.5 text-xs text-muted-foreground">{file.size}</td>
                 <td className="px-3 py-2.5 text-right">
-                  <Button size="sm" variant="ghost" className="h-7 font-mono-hud text-[10px] uppercase tracking-wider" onClick={() => copyText(file.path)}>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => copyText(file.path)}>
                     Copy path
                   </Button>
                 </td>
@@ -651,7 +634,7 @@ function FilesTab({ id, files, loading, error, total }: {
           </tbody>
         </table>
       </div>
-      <div className="px-3 py-2 font-mono-hud text-[10px] text-muted-foreground">
+      <div className="px-3 py-2 text-xs text-muted-foreground">
         {/* registry.list_skill_files stops at 200, and fileCount counts the same
             capped list — say so rather than implying a complete inventory. */}
         {total} file{total === 1 ? '' : 's'}{total >= 200 ? ' · the detail view lists at most 200' : ''}
@@ -687,24 +670,24 @@ function InstallsTab({ id, detail }: { id: string; detail: SkillDetail }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="overflow-hidden">
+      <Panel className="overflow-hidden">
         <div className="p-4 pb-0"><CardTitle>Installed locations</CardTitle></div>
         <div className="overflow-x-auto" role="region" aria-label="Installed locations" tabIndex={0}>
           <table className="w-full min-w-[560px] text-sm">
             <thead>
-              <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                <th className="px-3 py-2.5 text-left font-medium">cli</th>
-                <th className="px-3 py-2.5 text-left font-medium">location</th>
-                <th className="px-3 py-2.5 text-left font-medium">owned</th>
-                <th className="w-28 px-3 py-2.5" />
+              <tr className="border-b border-border text-xs text-muted-foreground">
+                <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">cli</th>
+                <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">location</th>
+                <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">owned</th>
+                <th className="w-28 px-3 py-2.5"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {installations.map((install) => (
                 <tr key={`${install.cli}:${install.path}`} className="border-b border-border/60">
                   <td className="px-3 py-2.5"><CliChip id={install.cli} /></td>
-                  <td className="break-all px-3 py-2.5 font-mono-hud text-[12px]">{install.path}</td>
-                  <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">
+                  <td className="break-all px-3 py-2.5 text-xs">{install.path}</td>
+                  <td className="px-3 py-2.5 text-xs text-muted-foreground">
                     {install.owned === 'true' ? 'seeker copy' : 'external copy'}
                   </td>
                   <td className="px-3 py-2.5 text-right">
@@ -712,7 +695,7 @@ function InstallsTab({ id, detail }: { id: string; detail: SkillDetail }) {
                       size="sm"
                       variant="outline"
                       disabled={store.pending}
-                      className="h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+                      className="h-7 text-xs"
                       onClick={() => store.port([id], install.cli, true)}
                     >
                       Reinstall
@@ -722,8 +705,8 @@ function InstallsTab({ id, detail }: { id: string; detail: SkillDetail }) {
               ))}
               {installations.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-3 py-8 text-center font-mono-hud text-xs text-muted-foreground">
-                    ∅ this skill is not installed in any CLI yet
+                  <td colSpan={4} className="px-3 py-8 text-center text-xs text-muted-foreground">
+                    No installations yet. Choose a CLI below.
                   </td>
                 </tr>
               )}
@@ -735,7 +718,7 @@ function InstallsTab({ id, detail }: { id: string; detail: SkillDetail }) {
         </p>
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Install to more CLIs</CardTitle>
         {available.length === 0 && (
           <p className="text-xs text-muted-foreground">Every detected CLI already carries this skill.</p>
@@ -747,7 +730,7 @@ function InstallsTab({ id, detail }: { id: string; detail: SkillDetail }) {
               <CliChip id={cli.id} />
               <span className="min-w-0">
                 <span className="block text-[13px]">{cli.name}</span>
-                <span className="block break-all font-mono-hud text-[10px] text-muted-foreground">{cli.globalPath}</span>
+                <span className="block break-all text-xs text-muted-foreground">{cli.globalPath}</span>
               </span>
             </label>
           ))}
@@ -760,7 +743,7 @@ function InstallsTab({ id, detail }: { id: string; detail: SkillDetail }) {
             </label>
             {replace && <p className="mt-1 text-xs text-destructive">Existing destination content will be replaced. The source is preserved.</p>}
             <Button
-              className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+              className="mt-3 w-full text-xs"
               disabled={store.pending || selected.length === 0}
               onClick={installSelected}
             >
@@ -806,7 +789,7 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Panel corners={false} className="p-4">
+        <Panel className="p-4">
           <CardTitle>Enhancement status</CardTitle>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="status">
@@ -814,7 +797,7 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
             </Field>
             <Field label="last pass">{readString(status, 'timestamp') || <span className="text-muted-foreground">never</span>}</Field>
             <Field label="message">{readString(status, 'message') || <span className="text-muted-foreground">—</span>}</Field>
-            <Field label="quality">{detail.quality}</Field>
+            <Field label="Quality">{detail.quality}</Field>
           </div>
           {progress !== null && progress > 0 && progress < 1 && (
             <progress aria-label="Enhancement progress" max={100} value={Math.round(progress * 100)} className="mt-3 h-2 w-full" />
@@ -824,15 +807,15 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
             <Button
               disabled={!owned || store.pending}
               onClick={() => store.enhance(id)}
-              className="font-mono-hud text-[11px] uppercase tracking-wider"
+              className="text-xs"
             >
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" /> Run enhancement
+              <Sparkles className="size-4" /> Run enhancement
             </Button>
             <Button
               variant="outline"
               disabled={!resumable || store.pending}
               onClick={() => resumable && store.retryJob(resumable.id)}
-              className="font-mono-hud text-[11px] uppercase tracking-wider"
+              className="text-xs"
             >
               Resume interrupted pass
             </Button>
@@ -840,7 +823,7 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
           {!resumable && <p className="mt-2 text-xs text-muted-foreground">No interrupted enhance or create job to resume.</p>}
         </Panel>
 
-        <Panel corners={false} className="p-4">
+        <Panel className="p-4">
           <CardTitle>Pass profile</CardTitle>
           <p className="mb-3 text-xs text-muted-foreground">
             The pass runs with this workspace's saved profile — a skill page never changes a workspace-wide default.
@@ -852,10 +835,10 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
             <Field label="workflow"><span className="text-muted-foreground">chosen at create time</span></Field>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => onNavigate('/settings')} className="font-mono-hud text-[11px] uppercase tracking-wider">
+            <Button variant="outline" onClick={() => onNavigate('/settings')} className="text-xs">
               Change default in Settings
             </Button>
-            <Button variant="ghost" onClick={() => onNavigate('/workflows')} className="font-mono-hud text-[11px] uppercase tracking-wider">
+            <Button variant="ghost" onClick={() => onNavigate('/workflows')} className="text-xs">
               Browse workflows
             </Button>
           </div>
@@ -863,16 +846,16 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Panel corners={false} className="p-4">
+        <Panel className="p-4">
           <CardTitle>Update from source</CardTitle>
           <p className="text-xs text-muted-foreground">
-            Re-scrape <span className="break-all font-mono-hud">{detail.source}</span> and rebuild. Check first to see what moved upstream; the result lands in Jobs.
+            Re-scrape <span className="break-all">{detail.source}</span> and rebuild. Check first to see what moved upstream; the result lands in Jobs.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="outline" disabled={!owned || store.pending} onClick={() => store.updateSkill(id, false)} className="font-mono-hud text-[11px] uppercase tracking-wider">
+            <Button variant="outline" disabled={!owned || store.pending} onClick={() => store.updateSkill(id, false)} className="text-xs">
               Check for changes
             </Button>
-            <Button disabled={!owned || store.pending} onClick={() => store.updateSkill(id, true)} className="font-mono-hud text-[11px] uppercase tracking-wider">
+            <Button disabled={!owned || store.pending} onClick={() => store.updateSkill(id, true)} className="text-xs">
               Update skill
             </Button>
           </div>
@@ -881,7 +864,7 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
           </p>
         </Panel>
 
-        <Panel corners={false} className="p-4">
+        <Panel className="p-4">
           <CardTitle>Translations</CardTitle>
           <p className="mb-3 text-xs text-muted-foreground">Writes a translated copy of the skill per language (multilang).</p>
           <div className="flex flex-wrap gap-2">
@@ -891,7 +874,7 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
                 aria-pressed={langs.includes(code)}
                 onClick={() => toggleLang(code)}
                 className={cn(
-                  'rounded border px-2.5 py-1 font-mono-hud text-[11px] transition-colors',
+                  'rounded border px-2.5 py-1 text-xs transition-colors',
                   langs.includes(code)
                     ? 'border-primary/50 bg-primary/10 text-primary'
                     : 'border-border text-muted-foreground hover:text-foreground',
@@ -902,7 +885,7 @@ function EnhanceTab({ id, detail, history, owned, onNavigate }: {
             ))}
           </div>
           <Button
-            className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+            className="mt-3 w-full text-xs"
             disabled={!owned || store.pending || langs.length === 0}
             onClick={async () => { if (await store.translateSkill(id, langs)) setLangs([]); }}
           >
@@ -933,7 +916,7 @@ function AnalysisTab({ id, detail }: { id: string; detail: SkillDetail }) {
 
   return (
     <div className="space-y-4">
-      <Panel corners={false} className="flex flex-wrap items-center gap-3 p-4">
+      <Panel className="flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-0 flex-1">
           <CardTitle>Codebase analysis (C3.x)</CardTitle>
           <p className="text-xs text-muted-foreground">
@@ -944,7 +927,7 @@ function AnalysisTab({ id, detail }: { id: string; detail: SkillDetail }) {
         <Button
           disabled={store.pending}
           onClick={() => run(ANALYSIS_TOOLS.map((t) => t.tool))}
-          className="font-mono-hud text-[11px] uppercase tracking-wider"
+          className="text-xs"
         >
           Run all
         </Button>
@@ -954,28 +937,28 @@ function AnalysisTab({ id, detail }: { id: string; detail: SkillDetail }) {
         {ANALYSIS_TOOLS.map((meta) => {
           const row = rowFor(meta.tool);
           return (
-            <Panel key={meta.tool} corners={false} className="flex flex-col p-4">
+            <Panel key={meta.tool} className="flex flex-col p-4">
               <div className="flex items-start justify-between gap-2">
-                <h4 className="text-[13px] font-semibold">{meta.label}</h4>
-                <span className="font-mono-hud text-[10px] uppercase tracking-wider text-muted-foreground">{meta.tag}</span>
+                <h3 className="text-sm font-medium">{meta.label}</h3>
+                <span className="text-xs text-muted-foreground">{meta.tag}</span>
               </div>
-              <div className="mt-2 font-mono-hud text-xl text-primary">{row?.count ?? '—'}</div>
+              <div className="mt-2 text-xl text-primary">{row?.count ?? '—'}</div>
               <p className="mt-1 min-h-8 text-xs text-muted-foreground">
                 {row ? `${row.ranAt}` : meta.hint}
               </p>
-              {row?.path && <p className="break-all font-mono-hud text-[10px] text-muted-foreground">{row.path}</p>}
+              {row?.path && <p className="break-all text-xs text-muted-foreground">{row.path}</p>}
               <div className="mt-3 flex gap-2">
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={store.pending}
                   onClick={() => run([meta.tool])}
-                  className="h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+                  className="h-7 text-xs"
                 >
                   {row ? 'Re-run' : 'Run'}
                 </Button>
                 {row?.path && (
-                  <Button size="sm" variant="ghost" className="h-7 font-mono-hud text-[10px] uppercase tracking-wider" onClick={() => copyText(row.path)}>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => copyText(row.path)}>
                     Copy path
                   </Button>
                 )}
@@ -984,10 +967,10 @@ function AnalysisTab({ id, detail }: { id: string; detail: SkillDetail }) {
           );
         })}
 
-        <Panel corners={false} className="flex flex-col p-4">
+        <Panel className="flex flex-col p-4">
           <div className="flex items-start justify-between gap-2">
-            <h4 className="text-[13px] font-semibold">Quality check</h4>
-            <span className="font-mono-hud text-[10px] uppercase tracking-wider text-muted-foreground">quality</span>
+            <h3 className="text-sm font-medium">Quality check</h3>
+            <span className="text-xs text-muted-foreground">quality</span>
           </div>
           <div className="mt-2"><QualityMeter q={detail.quality} /></div>
           <p className="mt-1 min-h-8 text-xs text-muted-foreground">
@@ -999,7 +982,7 @@ function AnalysisTab({ id, detail }: { id: string; detail: SkillDetail }) {
               variant="outline"
               disabled={store.pending}
               onClick={() => store.qualitySkill(id)}
-              className="h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+              className="h-7 text-xs"
             >
               {quality ? 'Re-check' : 'Run'}
             </Button>
@@ -1026,9 +1009,6 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
   // ('claude') is only a guess until /api/settings reports the real list.
   const chosen = targets.filter((t) => available.includes(t));
 
-  const toggleTarget = (target: string) =>
-    setTargets((t) => (t.includes(target) ? t.filter((x) => x !== target) : [...t, target]));
-
   const exportToDb = () => {
     const options: Record<string, string> = { [active.key]: connValue.trim() };
     if (embedding !== 'none') options.embedding_function = embedding;
@@ -1037,40 +1017,24 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Package</CardTitle>
         <p className="mb-3 text-xs text-muted-foreground">Archives land in output/_packages and are listed on the job.</p>
         {available.length === 0 && <p className="text-xs text-muted-foreground">No package targets reported by the backend.</p>}
-        <div className="grid gap-2 sm:grid-cols-2">
-          {available.map((target) => {
-            const meta = EXPORT_TARGETS.find((t) => t.id === target);
-            return (
-              <label
-                key={target}
-                className={cn(
-                  'flex cursor-pointer items-center gap-2.5 rounded border px-3 py-2.5 transition-colors',
-                  targets.includes(target) ? 'border-primary/60 bg-primary/10' : 'border-border bg-secondary/30',
-                )}
-              >
-                <Checkbox aria-label={target} checked={targets.includes(target)} onCheckedChange={() => toggleTarget(target)} />
-                <span className="min-w-0">
-                  <span className="block text-[12px] font-medium">{meta?.label ?? target}</span>
-                  <span className="block font-mono-hud text-[10px] text-muted-foreground">{target}</span>
-                </span>
-              </label>
-            );
-          })}
+        <div className="space-y-3">
+          <SelectedItems selected={chosen} onChange={setTargets} label={targetLabel} />
+          <TargetPicker available={available} selected={chosen} onChange={setTargets} />
         </div>
         <Button
-          className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+          className="mt-3 w-full text-xs"
           disabled={store.pending || chosen.length === 0}
           onClick={() => store.packageSkill(id, chosen)}
         >
-          Package {chosen.length} format(s) → _packages/
+          Package {chosen.length} {chosen.length === 1 ? 'format' : 'formats'}
         </Button>
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Upload</CardTitle>
         <p className="mb-3 text-xs text-muted-foreground">Packages the skill for the platform, then uploads the archive with your stored key.</p>
         <div className="space-y-2">
@@ -1080,7 +1044,7 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
               <div key={card.target} className="flex flex-wrap items-center gap-3 rounded border border-border bg-secondary/30 px-3 py-2.5">
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px] font-medium">{card.label}</span>
-                  <span className={cn('block font-mono-hud text-[10px]', set ? 'text-[hsl(152_60%_50%)]' : 'text-muted-foreground')}>
+                  <span className={cn('block text-xs', set ? 'text-[hsl(152_60%_50%)]' : 'text-muted-foreground')}>
                     {card.env} {set ? 'set' : 'missing'}
                   </span>
                 </span>
@@ -1090,12 +1054,12 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
                     variant="outline"
                     disabled={store.pending}
                     onClick={() => store.uploadSkill(id, card.target, {})}
-                    className="h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+                    className="h-7 text-xs"
                   >
                     Upload {card.fmt}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="ghost" onClick={() => onNavigate('/settings')} className="h-7 font-mono-hud text-[10px] uppercase tracking-wider">
+                  <Button size="sm" variant="ghost" onClick={() => onNavigate('/settings')} className="h-7 text-xs">
                     Add key in Settings →
                   </Button>
                 )}
@@ -1105,7 +1069,7 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
         </div>
       </Panel>
 
-      <Panel corners={false} className="p-4 lg:col-span-2">
+      <Panel className="p-4 lg:col-span-2">
         <CardTitle>Vector DB export</CardTitle>
         <p className="mb-3 text-xs text-muted-foreground">Chunks the skill and writes it into a vector store. One connection setting per database.</p>
         <RadioGroup value={db} onValueChange={setDb} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1119,7 +1083,7 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
               )}
             >
               <RadioGroupItem value={entry.id} aria-label={entry.label} disabled={!entry.upload} />
-              <span className="font-mono-hud text-[12px]">{entry.label}</span>
+              <span className="text-xs">{entry.label}</span>
             </label>
           ))}
         </RadioGroup>
@@ -1131,22 +1095,22 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
         )}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{active.field}</div>
+            <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">{active.field}</div>
             <Input
               aria-label={active.field}
               value={connValue}
               placeholder={active.placeholder}
               onChange={(e) => setConn((c) => ({ ...c, [active.id]: e.target.value }))}
-              className="h-8 font-mono-hud text-xs"
+              className="h-8 text-xs"
             />
           </div>
           <div className="space-y-1">
-            <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">embedding function</div>
+            <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">embedding function</div>
             <select
               aria-label="embedding function"
               value={embedding}
               onChange={(e) => setEmbedding(e.target.value)}
-              className="h-8 w-full rounded border border-border bg-secondary/40 px-2 font-mono-hud text-xs outline-none focus:border-primary/50"
+              className="h-8 w-full rounded border border-border bg-secondary/40 px-2 text-xs outline-none focus:border-primary/50"
             >
               {EMBEDDING_FUNCTIONS.map((fn) => (
                 <option key={fn} value={fn}>{fn === 'none' ? 'none (platform default)' : fn}</option>
@@ -1156,7 +1120,7 @@ function ExportTab({ id, onNavigate }: { id: string; onNavigate: (to: string) =>
         </div>
         <Button
           variant="outline"
-          className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+          className="mt-3 w-full text-xs"
           disabled={store.pending || !active.upload || !connValue.trim()}
           onClick={exportToDb}
         >
@@ -1173,52 +1137,52 @@ function HistoryTab({ history }: { history: Job[] }) {
   const store = useStore();
   if (!history.length) {
     return (
-      <Panel corners={false} className="p-6">
+      <Panel className="p-6">
         <p className="text-sm text-muted-foreground">No jobs have touched this skill yet.</p>
       </Panel>
     );
   }
   return (
-    <Panel corners={false} className="overflow-hidden">
+    <Panel className="overflow-hidden">
       <div className="overflow-x-auto" role="region" aria-label="Skill job history" tabIndex={0}>
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              <th className="px-3 py-2.5 text-left font-medium">when</th>
-              <th className="px-3 py-2.5 text-left font-medium">job</th>
-              <th className="px-3 py-2.5 text-left font-medium">detail</th>
-              <th className="px-3 py-2.5 text-left font-medium">status</th>
-              <th className="px-3 py-2.5 text-left font-medium">outputs</th>
-              <th className="w-20 px-3 py-2.5" />
+            <tr className="border-b border-border text-xs text-muted-foreground">
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">when</th>
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">job</th>
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">detail</th>
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">status</th>
+              <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">outputs</th>
+              <th className="w-20 px-3 py-2.5"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {history.map((job) => (
               <tr key={job.id} className="border-b border-border/60 align-top">
-                <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{job.startedAt}</td>
-                <td className="px-3 py-2.5 font-mono-hud text-[11px] uppercase tracking-wider text-primary">{job.type}</td>
+                <td className="px-3 py-2.5 text-xs text-muted-foreground">{job.startedAt}</td>
+                <td className="px-3 py-2.5 text-xs text-primary">{job.type}</td>
                 <td className="px-3 py-2.5">
                   <span className="block break-words text-[13px]">{job.detail}</span>
-                  {job.error && <span role="alert" className="block break-words text-[11px] text-destructive">{job.error}</span>}
+                  {job.error && <span role="alert" className="block break-words text-xs text-destructive">{job.error}</span>}
                   {/* same affordance as sections/Jobs.tsx: the worker log is the
                       only place a failure explains itself */}
                   <details open={job.status === 'failed'} className="mt-1">
-                    <summary className="cursor-pointer font-mono-hud text-[11px] text-muted-foreground">
+                    <summary className="cursor-pointer text-xs text-muted-foreground">
                       Log ({(job.log ?? []).length} lines)
                     </summary>
-                    <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-2 text-[11px]">
+                    <pre tabIndex={0} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-2 text-xs">
                       {(job.log ?? []).join('\n')}
                     </pre>
                   </details>
                 </td>
                 <td className="px-3 py-2.5"><StatusPill status={job.status} /></td>
                 <td className="px-3 py-2.5">
-                  {(job.artifacts ?? []).length === 0 && <span className="font-mono-hud text-[11px] text-muted-foreground">—</span>}
+                  {(job.artifacts ?? []).length === 0 && <span className="text-xs text-muted-foreground">—</span>}
                   {(job.artifacts ?? []).map((artifact, i) => (
                     <span key={artifact} className="flex flex-wrap items-center gap-2">
-                      <span className="break-all font-mono-hud text-[11px]">{artifact}</span>
+                      <span className="break-all text-xs">{artifact}</span>
                       {job.downloadableArtifacts?.includes(i) && (
-                        <a className="font-mono-hud text-[11px] text-primary underline" href={`/api/jobs/${job.id}/artifacts/${i}`} download>Download</a>
+                        <a className="text-xs text-primary underline" href={`/api/jobs/${job.id}/artifacts/${i}`} download>Download</a>
                       )}
                     </span>
                   ))}
@@ -1232,7 +1196,7 @@ function HistoryTab({ history }: { history: Job[] }) {
                       variant="outline"
                       disabled={store.pending || job.status === 'cancelling'}
                       onClick={() => store.cancelJob(job.id)}
-                      className="h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+                      className="h-7 text-xs"
                     >
                       Cancel
                     </Button>
@@ -1242,7 +1206,7 @@ function HistoryTab({ history }: { history: Job[] }) {
                       variant="outline"
                       disabled={store.pending}
                       onClick={() => store.retryJob(job.id)}
-                      className="h-7 font-mono-hud text-[10px] uppercase tracking-wider"
+                      className="h-7 text-xs"
                     >
                       Retry
                     </Button>

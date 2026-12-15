@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { usePayload } from '@/hooks/use-payload';
 import { api } from '@/lib/api';
 import type { WorkflowRow } from '@/lib/api';
+import { draftPrefix } from '@/hooks/use-sources';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { CheckCircle2, Copy, Pencil, Trash2, UploadCloud, Wand2 } from 'lucide-react';
@@ -21,18 +23,12 @@ function OriginTag({ origin }: { origin: WorkflowRow['origin'] }) {
   const color = origin === 'user' ? '152 60% 45%' : '217 12% 55%';
   return (
     <span
-      className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 font-mono-hud text-[10px] uppercase tracking-wider whitespace-nowrap"
+      className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 text-xs whitespace-nowrap"
       style={{ color: `hsl(${color})`, borderColor: `hsl(${color} / 0.4)`, background: `hsl(${color} / 0.08)` }}
     >
       {origin}
     </span>
   );
-}
-
-function ValidationPill({ validation }: { validation: WorkflowRow['validation'] }) {
-  return validation.valid
-    ? <span className="font-mono-hud text-[11px] text-[hsl(152_60%_50%)]">✓ valid</span>
-    : <span className="font-mono-hud text-[11px] text-destructive">✗ invalid</span>;
 }
 
 // ── page ────────────────────────────────────────────────────────────────────
@@ -42,6 +38,7 @@ export default function Workflows({ selected }: { selected: string | null }) {
   const navigate = useNavigate();
   const { data, error, reload } = usePayload<WorkflowRow[]>(() => api.workflows(), 'workflows');
 
+  const [query, setQuery] = useState('');
   const [installOpen, setInstallOpen] = useState(false);
   const [installName, setInstallName] = useState('');
   const [installYaml, setInstallYaml] = useState('');
@@ -51,94 +48,79 @@ export default function Workflows({ selected }: { selected: string | null }) {
   if (error) return <p role="alert" className="rounded border border-destructive p-3">{error}</p>;
   if (!data) return <p role="status">Loading workflows…</p>;
 
-  const activeRow = (selected ? data.find((w) => w.name === selected) : null) ?? data[0] ?? null;
+  const filtered = data.filter(w => (w.name + ' ' + w.description + ' ' + w.origin)
+    .toLowerCase().includes(query.trim().toLowerCase()));
+  const activeRow = data.find(w => w.name === selected) ?? data[0];
   const bundled = data.filter((w) => w.origin === 'bundled');
   const installNameError = installName !== '' && !NAME_RE.test(installName) ? 'letters, digits, - and _ only' : '';
 
-  const openWorkflow = (name: string) => navigate(`/workflows/${encodeURIComponent(name)}`);
+  const openWorkflow = (name: string) => {
+    if (name !== activeRow?.name && !store.confirmLeave()) return;
+    navigate('/workflows/' + encodeURIComponent(name));
+  };
 
   const stashForCreate = (name: string) => {
-    // `/api/workflows` and `/api/settings` load in parallel — `store.root`
-    // reads '' until settings arrive, and a draft stashed under
-    // `seeker.create..workflows` (empty root) is never read back by
-    // sections/Create.tsx (its draftKey is keyed by the real root). The
-    // button is disabled until settings load (see WorkflowDetail below),
-    // but guard here too rather than trust only the disabled prop.
-    if (!store.root) {
-      toast.error('Workspace settings not loaded yet');
-      return;
+    if (!store.root || !store.confirmLeave()) return;
+    const key = draftPrefix(store.root) + 'workflows';
+    try {
+      const workflows = JSON.parse(sessionStorage.getItem(key) ?? '[]') as string[];
+      sessionStorage.setItem(key, JSON.stringify([...new Set([...workflows, name])]));
+      navigate('/create');
+    } catch {
+      toast.error('Could not add the workflow to your draft');
     }
-    // Mirrors sections/Create.tsx's draft key exactly (`seeker.create.<root>.`
-    // + field name) so the Create screen picks this up as its `workflows`
-    // draft on the next load.
-    try { sessionStorage.setItem(`seeker.create.${store.root}.workflows`, JSON.stringify([name])); } catch { /* storage unavailable */ }
-    navigate('/create');
   };
 
   const openInstall = () => { setInstallName(''); setInstallYaml(''); setInstallOpen(true); };
   const openCopyFromBundled = () => { setCopySource(bundled[0]?.name ?? ''); setCopyOpen(true); };
 
   return (
-    <div className="space-y-4 animate-flicker">
+    <div className="space-y-4">
       <SectionHeader
         title="Enhancement workflows"
-        sub={`${data.length} preset(s) — bundled and your own${activeRow ? ` · ${activeRow.name}` : ''}`}
+        sub="Choose a preset to inspect its steps or add it to a skill build."
         right={
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={openInstall} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <UploadCloud className="mr-1.5 h-3.5 w-3.5" /> Install YAML file…
+            <Button size="sm" variant="outline" onClick={openInstall} className="text-xs">
+              <UploadCloud className="size-4" /> Install YAML file…
             </Button>
-            <Button size="sm" variant="outline" disabled={bundled.length === 0} onClick={openCopyFromBundled} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Copy className="mr-1.5 h-3.5 w-3.5" /> New from bundled
+            <Button size="sm" variant="outline" disabled={bundled.length === 0} onClick={openCopyFromBundled} className="text-xs">
+              <Copy className="size-4" /> New from bundled
             </Button>
           </div>
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(270px,31%)_minmax(0,1fr)]">
         {/* ── left: workflow list ── */}
-        <Panel corners={false} className="overflow-hidden">
-          <div className="overflow-x-auto" role="region" aria-label="Workflows table" tabIndex={0}>
-            <table className="w-full min-w-[280px] text-sm">
-              <thead>
-                <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                  <th className="px-3 py-2.5 text-left font-medium">workflow</th>
-                  <th className="px-3 py-2.5 text-left font-medium">steps</th>
-                  <th className="px-3 py-2.5 text-left font-medium">check</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((w) => {
-                  const isSelected = activeRow?.name === w.name;
+        <Panel className="overflow-hidden">
+          <div className="border-b p-3">
+            <Input type="search" value={query} onChange={e => setQuery(e.target.value)} className="bg-background"
+              aria-label="Search workflows" placeholder={'Search ' + data.length + ' workflows'} />
+          </div>
+          <div className="max-h-52 overflow-y-auto lg:max-h-[calc(100dvh-274px)] lg:min-h-72">
+            <table aria-label="Workflows" className="w-full table-fixed text-sm">
+              <tbody className="divide-y">
+                {filtered.map(w => {
+                  const active = activeRow?.name === w.name;
                   return (
-                    <tr
-                      key={w.name}
-                      role="row"
-                      tabIndex={0}
-                      aria-selected={isSelected}
-                      onClick={() => openWorkflow(w.name)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openWorkflow(w.name); }
-                      }}
-                      className={cn(
-                        'cursor-pointer border-b border-border/60 transition-colors hover:bg-secondary/40 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset',
-                        isSelected && 'bg-primary/5 shadow-[inset_2px_0_0_0_hsl(187_92%_50%)]',
-                      )}
-                    >
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono-hud text-[13px] font-semibold">{w.name}</span>
-                          <OriginTag origin={w.origin} />
-                        </div>
-                        <div className="truncate text-[11px] text-muted-foreground">{w.file}</div>
+                    <tr key={w.name} aria-selected={active} className={cn('hover:bg-secondary/50', active && 'bg-primary/5')}>
+                      <td className="p-0">
+                        <button className={cn('block w-full border-l-2 border-transparent px-3.5 py-3 text-left focus-visible:-outline-offset-2', active && 'border-primary')}
+                          onClick={() => openWorkflow(w.name)}>
+                          <span className="block break-words font-medium">{w.name}</span>
+                          <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span className="capitalize">{w.origin}</span> · {w.steps} {w.steps === 1 ? 'step' : 'steps'}
+                            {!w.validation.valid && <span className="text-destructive">Invalid</span>}
+                          </span>
+                        </button>
                       </td>
-                      <td className="px-3 py-2.5 font-mono-hud text-xs text-muted-foreground">{w.steps}</td>
-                      <td className="px-3 py-2.5"><ValidationPill validation={w.validation} /></td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            {!filtered.length && <p className="p-5 text-center text-[13px] text-muted-foreground">No matching workflows</p>}
           </div>
         </Panel>
 
@@ -159,38 +141,38 @@ export default function Workflows({ selected }: { selected: string | null }) {
 
       {/* ── install YAML file ── */}
       <Dialog open={installOpen} onOpenChange={(open) => { if (!open && !store.pending) setInstallOpen(false); }}>
-        <DialogContent className="!fixed hud-panel border-border sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="font-mono-hud text-sm uppercase tracking-[0.2em] text-primary">// install workflow</DialogTitle>
+            <DialogTitle>Install workflow</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Writes a new user workflow YAML file into your workflow directory.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">name</div>
+              <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">name</div>
               <Input
                 aria-label="Workflow name"
                 value={installName}
                 onChange={(e) => setInstallName(e.target.value)}
                 placeholder="my-workflow"
-                className="h-8 font-mono-hud text-xs"
+                className="h-8 text-xs"
               />
               {installNameError && <p className="text-xs text-destructive">{installNameError}</p>}
             </div>
             <div className="space-y-1">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">yaml</div>
+              <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">yaml</div>
               <textarea
                 aria-label="YAML"
                 value={installYaml}
                 onChange={(e) => setInstallYaml(e.target.value)}
                 spellCheck={false}
-                className="min-h-48 w-full rounded border border-border bg-background p-3 font-mono-hud text-sm outline-none focus:border-primary/50"
+                className="min-h-48 w-full rounded border border-border bg-background p-3 font-mono text-sm outline-none focus:border-primary/50"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setInstallOpen(false)} className="font-mono-hud text-xs">Cancel</Button>
+            <Button variant="ghost" onClick={() => setInstallOpen(false)} className="text-xs">Cancel</Button>
             <Button
               disabled={store.pending || !installName.trim() || !!installNameError || !installYaml.trim()}
               onClick={async () => {
@@ -201,7 +183,7 @@ export default function Workflows({ selected }: { selected: string | null }) {
                   openWorkflow(name);
                 }
               }}
-              className="font-mono-hud text-xs uppercase tracking-wider"
+              className="text-xs"
             >
               Install
             </Button>
@@ -211,26 +193,26 @@ export default function Workflows({ selected }: { selected: string | null }) {
 
       {/* ── new from bundled ── */}
       <Dialog open={copyOpen} onOpenChange={(open) => { if (!open && !store.pending) setCopyOpen(false); }}>
-        <DialogContent className="!fixed hud-panel border-border sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-mono-hud text-sm uppercase tracking-[0.2em] text-primary">// new from bundled</DialogTitle>
+            <DialogTitle>New from bundled</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Copies a bundled workflow into your workflow directory so you can edit it.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1 py-2">
-            <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">bundled workflow</div>
+            <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">bundled workflow</div>
             <select
               aria-label="Bundled workflow"
               value={copySource}
               onChange={(e) => setCopySource(e.target.value)}
-              className="h-8 w-full rounded border border-border bg-secondary/40 px-2 font-mono-hud text-xs outline-none focus:border-primary/50"
+              className="h-8 w-full rounded border border-border bg-secondary/40 px-2 text-xs outline-none focus:border-primary/50"
             >
               {bundled.map((w) => <option key={w.name} value={w.name}>{w.name}</option>)}
             </select>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setCopyOpen(false)} className="font-mono-hud text-xs">Cancel</Button>
+            <Button variant="ghost" onClick={() => setCopyOpen(false)} className="text-xs">Cancel</Button>
             <Button
               disabled={store.pending || !copySource}
               onClick={async () => {
@@ -241,7 +223,7 @@ export default function Workflows({ selected }: { selected: string | null }) {
                   openWorkflow(name);
                 }
               }}
-              className="font-mono-hud text-xs uppercase tracking-wider"
+              className="text-xs"
             >
               Copy
             </Button>
@@ -263,6 +245,8 @@ function WorkflowDetail({ row, reload, onUseInCreate }: {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+
+  useUnsavedChanges(editing && draft !== row.yaml);
 
   const startEdit = () => { setDraft(row.yaml); setEditing(true); };
 
@@ -293,41 +277,40 @@ function WorkflowDetail({ row, reload, onUseInCreate }: {
   return (
     <Panel className="p-5">
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight">{row.name}</h1>
+            <h2 className="text-lg font-semibold tracking-tight">{row.name}</h2>
             <OriginTag origin={row.origin} />
-            <span className="font-mono-hud text-[10px] text-muted-foreground">{row.file}</span>
+            <span className="break-all text-xs text-muted-foreground">{row.file}</span>
           </div>
           {row.description && <p className="mt-1.5 max-w-[640px] text-[13px] text-muted-foreground">{row.description}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" disabled={store.pending} onClick={validate} className="font-mono-hud text-[11px] uppercase tracking-wider">
-            <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Validate
+          <Button size="sm" variant="outline" disabled={store.pending} onClick={validate} className="text-xs">
+            <CheckCircle2 className="size-4" /> Validate
           </Button>
           <Button
             size="sm"
-            variant="outline"
-            disabled={!store.settings}
+            disabled={!store.settings || editing}
             title={store.settings ? undefined : 'Loading workspace settings…'}
             onClick={onUseInCreate}
-            className="font-mono-hud text-[11px] uppercase tracking-wider"
+            className="text-xs"
           >
-            <Wand2 className="mr-1.5 h-3.5 w-3.5" /> Use in Create
+            <Wand2 className="size-4" /> Use in Create
           </Button>
           {row.origin === 'bundled' ? (
-            <Button size="sm" disabled={store.pending} onClick={copyToUser} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy to user dir
+            <Button size="sm" variant="outline" disabled={store.pending} onClick={copyToUser} className="text-xs">
+              <Copy className="size-4" /> Copy to user dir
             </Button>
           ) : (
             <>
               {!editing && (
-                <Button size="sm" disabled={store.pending} onClick={startEdit} className="font-mono-hud text-[11px] uppercase tracking-wider">
-                  <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit YAML
+                <Button size="sm" disabled={store.pending} onClick={startEdit} className="text-xs">
+                  <Pencil className="size-4" /> Edit YAML
                 </Button>
               )}
-              <Button size="sm" variant="destructive" disabled={store.pending} onClick={remove} className="font-mono-hud text-[11px] uppercase tracking-wider">
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete
+              <Button size="sm" variant="destructive" disabled={store.pending} onClick={remove} className="text-xs">
+                <Trash2 className="size-4" /> Delete
               </Button>
             </>
           )}
@@ -335,20 +318,20 @@ function WorkflowDetail({ row, reload, onUseInCreate }: {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3">
-        <span className="font-mono-hud text-[11px] text-muted-foreground">{row.steps} step(s)</span>
+        <span className="text-xs text-muted-foreground">{row.steps} {row.steps === 1 ? 'step' : 'steps'}</span>
         {row.validation.valid
-          ? <span className="font-mono-hud text-[11px] text-[hsl(152_60%_50%)]">✓ valid</span>
-          : <span className="font-mono-hud text-[11px] text-destructive">✗ {row.validation.error}</span>}
+          ? <span className="text-xs text-[hsl(152_60%_50%)]">✓ valid</span>
+          : <span className="text-xs text-destructive">✗ {row.validation.error}</span>}
       </div>
 
       <div className="mt-4">
         {editing ? (
           <>
             <div className="mb-2 flex items-center justify-between">
-              <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">edit yaml</span>
+              <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">Edit YAML</span>
               <div className="flex items-center gap-2">
-                <Button size="sm" variant="outline" disabled={store.pending} onClick={() => setEditing(false)} className="font-mono-hud text-[11px] uppercase tracking-wider">Cancel</Button>
-                <Button size="sm" disabled={store.pending} onClick={save} className="font-mono-hud text-[11px] uppercase tracking-wider">Save</Button>
+                <Button size="sm" variant="outline" disabled={store.pending} onClick={() => { if (store.confirmLeave()) setEditing(false); }} className="text-xs">Cancel</Button>
+                <Button size="sm" disabled={store.pending} onClick={save} className="text-xs">Save</Button>
               </div>
             </div>
             <textarea
@@ -356,11 +339,11 @@ function WorkflowDetail({ row, reload, onUseInCreate }: {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               spellCheck={false}
-              className="min-h-72 w-full rounded border border-border bg-background p-3 font-mono-hud text-sm outline-none focus:border-primary/50"
+              className="min-h-72 w-full rounded border border-border bg-background p-3 font-mono text-sm outline-none focus:border-primary/50"
             />
           </>
         ) : (
-          <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-4 font-mono-hud text-sm">
+          <pre tabIndex={0} className="max-h-[28rem] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-4 font-mono text-sm">
             {row.yaml}
           </pre>
         )}
