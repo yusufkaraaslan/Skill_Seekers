@@ -116,10 +116,22 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
+  # Wait for the upload job to finish before resolving the artifact by ID.
+  # The installed wheel runs here without repository or publishing permissions.
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+    - name: Require the build artifact ID
+      env:
+        ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+      run: test -n "$ARTIFACT_ID"
+
     - name: Download the saved files for verification
       uses: actions/download-artifact@v8.0.2
       with:
-        artifact-ids: ${{ steps.bundle.outputs.artifact-id }}
+        artifact-ids: ${{ needs.build.outputs.artifact_id }}
         merge-multiple: true
         path: ${{ runner.temp }}/verified
 
@@ -127,7 +139,7 @@ jobs:
       run: |
         test -s "$RUNNER_TEMP/verified/release_notes.md"
         test -s "$RUNNER_TEMP/verified/dist/"*.tar.gz
-        python -m venv "$RUNNER_TEMP/wheel-check"
+        python3 -m venv "$RUNNER_TEMP/wheel-check"
         "$RUNNER_TEMP/wheel-check/bin/python" -m pip install --no-index --no-deps \
           "$RUNNER_TEMP/verified/dist/"*.whl
         "$RUNNER_TEMP/wheel-check/bin/python" -I - <<'PY'
@@ -145,7 +157,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, verify]
     runs-on: ubuntu-latest
     environment:
       name: pypi

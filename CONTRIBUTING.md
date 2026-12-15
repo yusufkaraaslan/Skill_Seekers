@@ -562,9 +562,9 @@ from [github/gh-actions-lock](https://github.com/github/gh-actions-lock/releases
    the matching section in `CHANGELOG.md`. Merge the reviewed changes into main.
 2. Push a `v<version>` tag on the release commit. The tag must match both the package and `pyproject.toml`.
 3. Watch the Release workflow. Its read-only build runs the release tests, compiles the HUD, and checks
-   the wheel and source distribution. It installs the saved wheel in a clean environment and checks
-   its version and HUD. Pull requests that change the workflow, uv pin or version files run these checks
-   without uploading to PyPI.
+   the wheel and source distribution. A separate job with no repository permissions downloads the
+   artifact by ID, installs the wheel and checks its version and HUD. Pull requests that change
+   the workflow, uv pin or version files run these checks without uploading to PyPI.
 4. The `pypi` job environment allows only `v*` tags. The publisher downloads the build artifact by ID
    and installs a fresh, hash-checked uv wheel from the pin at the tagged commit. After PyPI accepts
    the distributions, a separate job creates the GitHub release using the matching changelog section.
