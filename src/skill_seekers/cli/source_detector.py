@@ -16,6 +16,8 @@ from typing import Any
 from urllib.parse import urlparse
 import logging
 
+from skill_seekers.cli.file_discovery import MARKDOWN_EXTENSIONS
+
 logger = logging.getLogger(__name__)
 
 
@@ -378,7 +380,22 @@ class SourceDetector:
         limit = cls._HTML_DIR_FILE_SAMPLE_LIMIT
 
         try:
-            for _root, dirs, files in os.walk(directory):
+            for root, dirs, files in os.walk(directory):
+                # A documentation tree can contain thousands of HTML files
+                # from one nested export. Prefer its top-level guides when
+                # there's no HTML entry point. A single README is also common
+                # alongside a downloaded mirror and shouldn't decide its type.
+                if root == directory:
+                    extensions = [
+                        os.path.splitext(name)[1].lower()
+                        for name in files
+                        if not name.startswith(".")
+                    ]
+                    if (
+                        not any(ext in cls._HTML_FILE_EXTENSIONS for ext in extensions)
+                        and sum(ext in MARKDOWN_EXTENSIONS for ext in extensions) >= 2
+                    ):
+                        return False
                 dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
                 for fname in sorted(files):
                     if fname.startswith("."):

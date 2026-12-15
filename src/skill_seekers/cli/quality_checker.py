@@ -12,6 +12,10 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote
+
+from skill_seekers.cli.skill_markdown import read_frontmatter, split_frontmatter
+from skill_seekers.cli.utils import reference_paths
 
 # Fenced code blocks (``` or ~~~) and inline code spans. Stripped before
 # completeness pattern matching so code examples don't trigger prose heuristics.
@@ -21,7 +25,6 @@ _FENCED_CODE_RE = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 _INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
-_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\r?\n.*?\r?\n---[ \t]*(?:\r?\n|$)", re.DOTALL)
 _WORD_RE = re.compile(r"\b[\w]+(?:['’-][\w]+)*\b", re.UNICODE)
 _SENTENCE_RE = re.compile(r"(?<=[.!?])[\"')\]]*(?=\s|$)")
 _READABILITY_LANGUAGE_POLICY = (
@@ -44,8 +47,41 @@ def _strip_code(text: str) -> str:
 
 def _strip_frontmatter(text: str) -> str:
     """Return ``text`` without a leading YAML frontmatter block."""
-    match = _FRONTMATTER_RE.match(text)
-    return text[match.end() :] if match else text
+    return split_frontmatter(text)[1]
+
+
+def check_local_links(skill_dir: Path, content: str) -> list[tuple[str, str, bool]]:
+    """Check inline Markdown file targets in SKILL.md prose without visiting external URLs.
+
+    Only the file part is checked. Anchor spelling varies between Markdown renderers.
+    """
+    links = []
+    prose = _strip_code(_strip_frontmatter(content))
+    for label, target in re.findall(r"\[((?:\\.|[^\]\\])*)\]\(([^)]+)\)", prose):
+        target = target.strip()
+        if re.match(r"^(?:[a-zA-Z][\w+.-]*:|//|#)", target):
+            continue
+        path = unquote(target.partition("#")[0].partition("?")[0])
+        if not path:
+            continue
+        try:
+            exists = (skill_dir / path).exists()
+        except (ValueError, OSError):
+            exists = False
+        links.append((label, target, exists))
+    return links
+
+
+def linked_references(skill_dir: Path, content: str, references: list[Path]) -> set[Path]:
+    """Return distinct reference files directly reachable from the skill entry point."""
+    targets = set()
+    for _label, target, exists in check_local_links(skill_dir, content):
+        if not exists:
+            continue
+        path = Path(unquote(target.partition("#")[0].partition("?")[0]))
+        if path.parts[:1] == ("references",) and ".." not in path.parts:
+            targets.add(skill_dir / path)
+    return targets.intersection(references)
 
 
 def _count_syllables(word: str) -> int:
@@ -258,7 +294,7 @@ class SkillQualityChecker:
                 "references/ directory not found - skill may be incomplete",
                 str(self.references_dir),
             )
-        elif not list(self.references_dir.rglob("*.md")):
+        elif not reference_paths(self.skill_dir):
             self.report.add_warning(
                 "structure",
                 "references/ directory is empty - no reference documentation found",
@@ -270,9 +306,11 @@ class SkillQualityChecker:
         if not self.skill_md_path.exists():
             return
 
-        content = self.skill_md_path.read_text(encoding="utf-8")
-
-        # Check for template indicators (signs it wasn't enhanced)
+        raw = self.skill_md_path.read_text(encoding="utf-8")
+        body = _strip_frontmatter(raw)
+        # Ignore placeholders inside examples taken from a source.
+        content = _strip_code(body)
+        # Leftover template fields are actionable regardless of whether AI ran.
         template_indicators = [
             "TODO:",
             "[Add description]",
@@ -284,81 +322,59 @@ class SkillQualityChecker:
             if indicator.lower() in content.lower():
                 self.report.add_warning(
                     "enhancement",
-                    f'Found template placeholder: "{indicator}" - SKILL.md may not be enhanced',
+                    f'Replace the template placeholder "{indicator}" with verified guidance.',
                     "SKILL.md",
                 )
 
-        # Check for good signs of enhancement
-        enhancement_indicators = {
-            "code_examples": re.compile(r"```[\w-]+\n", re.MULTILINE),
-            "real_examples": re.compile(r"Example:", re.IGNORECASE),
-            "sections": re.compile(r"^## .+", re.MULTILINE),
-        }
-
-        code_blocks = len(enhancement_indicators["code_examples"].findall(content))
-        _real_examples = len(enhancement_indicators["real_examples"].findall(content))
-        sections = len(enhancement_indicators["sections"].findall(content))
-
-        # Quality thresholds
-        if code_blocks == 0:
-            self.report.add_warning(
-                "enhancement", "No code examples found in SKILL.md - consider enhancing", "SKILL.md"
-            )
-        elif code_blocks < 3:
-            self.report.add_info(
-                "enhancement",
-                f"Only {code_blocks} code examples found - more examples would improve quality",
-                "SKILL.md",
-            )
-        else:
-            self.report.add_info("enhancement", f"✓ Found {code_blocks} code examples", "SKILL.md")
-
-        if sections < 4:
+        if not any(line.strip() and not line.startswith("#") for line in content.splitlines()):
             self.report.add_warning(
                 "enhancement",
-                f"Only {sections} sections found - SKILL.md may be too basic",
+                "Add instructions or links that explain how to use this skill.",
                 "SKILL.md",
             )
-        else:
-            self.report.add_info("enhancement", f"✓ Found {sections} sections", "SKILL.md")
+        elif not read_frontmatter(raw).get("description") and not (
+            _FENCED_CODE_RE.search(body)
+            or re.search(r"(?m)^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s)|\]\(", content)
+        ):
+            # Plain text without a task description, steps, examples or
+            # links gives an agent little guidance on when to apply it.
+            self.report.add_warning(
+                "enhancement",
+                "Show a usage example or describe the task this text helps complete.",
+                "SKILL.md",
+            )
 
     def _check_content_quality(self):
-        """Check content quality."""
+        """Check discoverability and the paths an agent would follow."""
         if not self.skill_md_path.exists():
             return
 
         content = self.skill_md_path.read_text(encoding="utf-8")
-
-        # Check YAML frontmatter
-        if not content.startswith("---"):
+        fields = read_frontmatter(content)
+        if not fields:
             self.report.add_error(
-                "content", "Missing YAML frontmatter - SKILL.md must start with ---", "SKILL.md", 1
+                "content", "Missing or invalid YAML frontmatter in SKILL.md", "SKILL.md", 1
             )
         else:
-            # Extract frontmatter
-            try:
-                frontmatter_match = re.match(r"^---\n(.*?)\n---", content, re.DOTALL)
-                if frontmatter_match:
-                    frontmatter = frontmatter_match.group(1)
-
-                    # Check for required fields
-                    if "name:" not in frontmatter:
-                        self.report.add_error(
-                            "content", 'Missing "name:" field in YAML frontmatter', "SKILL.md", 2
-                        )
-
-                    # Check for description
-                    if "description:" in frontmatter:
-                        self.report.add_info(
-                            "content", "✓ YAML frontmatter includes description", "SKILL.md"
-                        )
-                else:
-                    self.report.add_error(
-                        "content", "Invalid YAML frontmatter format", "SKILL.md", 1
-                    )
-            except Exception as e:
+            name = fields.get("name")
+            if not isinstance(name, str) or not name.strip():
                 self.report.add_error(
-                    "content", f"Error parsing YAML frontmatter: {e}", "SKILL.md", 1
+                    "content", "Missing skill name in YAML frontmatter", "SKILL.md", 2
+                )
+            description = fields.get("description")
+            if not isinstance(description, str) or not description.strip():
+                self.report.add_warning(
+                    "content",
+                    "Describe when to use this skill in the YAML description.",
+                    "SKILL.md",
+                )
+            elif len(description) > 1024:
+                self.report.add_warning(
+                    "content", "Shorten the description to 1024 characters.", "SKILL.md"
+                )
+            else:
+                self.report.add_info(
+                    "content", "✓ YAML frontmatter includes description", "SKILL.md"
                 )
 
         # Check code block language tags
@@ -372,34 +388,25 @@ class SkillQualityChecker:
                 "SKILL.md",
             )
 
-        # Check for "When to Use" section
-        if "when to use" not in content.lower():
-            self.report.add_warning(
-                "content", 'Missing "When to Use This Skill" section', "SKILL.md"
+        # A routing guide can be useful with no code and only one section.
+        refs = reference_paths(self.skill_dir)
+        if refs:
+            linked = linked_references(self.skill_dir, content, refs)
+            self.report.add_info(
+                "content",
+                f"Direct links to {len(linked)} of {len(refs)} reference files",
+                "SKILL.md",
             )
-        else:
-            self.report.add_info("content", '✓ Found "When to Use" section', "SKILL.md")
-
-        # Check reference files
-        if self.references_dir.exists():
-            ref_files = list(self.references_dir.rglob("*.md"))
-            if ref_files:
-                self.report.add_info(
-                    "content", f"✓ Found {len(ref_files)} reference files", "references/"
+            if not linked and not (
+                "scripts/search.py" in content
+                and (self.skill_dir / "scripts/search.py").is_file()
+                and (self.skill_dir / "scripts/index.db").is_file()
+            ):
+                self.report.add_warning(
+                    "content",
+                    "Link the main tasks to their reference files in SKILL.md.",
+                    "SKILL.md",
                 )
-
-                # Check if references are mentioned in SKILL.md
-                mentioned_refs = 0
-                for ref_file in ref_files:
-                    if ref_file.name in content:
-                        mentioned_refs += 1
-
-                if mentioned_refs == 0:
-                    self.report.add_warning(
-                        "content",
-                        "Reference files exist but none are mentioned in SKILL.md",
-                        "SKILL.md",
-                    )
 
     def _check_readability(self):
         """Report provisional English readability metrics for SKILL.md prose.
@@ -458,36 +465,14 @@ class SkillQualityChecker:
 
         content = self.skill_md_path.read_text(encoding="utf-8")
 
-        # Find all markdown links [text](path)
-        link_pattern = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
-        links = link_pattern.findall(content)
-
-        broken_links = []
-
-        for text, link in links:
-            # Skip external links (http/https)
-            if link.startswith("http://") or link.startswith("https://"):
-                continue
-
-            # Skip anchor links
-            if link.startswith("#"):
-                continue
-
-            # Check if file exists (relative to SKILL.md)
-            link_path = self.skill_dir / link
-            if not link_path.exists():
-                broken_links.append((text, link))
-
-        if broken_links:
-            for text, link in broken_links:
-                self.report.add_warning("links", f"Broken link: [{text}]({link})", "SKILL.md")
-        else:
-            if links:
-                internal_links = [link for t, link in links if not link.startswith("http")]
-                if internal_links:
-                    self.report.add_info(
-                        "links", f"✓ All {len(internal_links)} internal links are valid", "SKILL.md"
-                    )
+        links = check_local_links(self.skill_dir, content)
+        broken = [(text, link) for text, link, exists in links if not exists]
+        for text, link in broken:
+            self.report.add_warning("links", f"Broken link: [{text}]({link})", "SKILL.md")
+        if links and not broken:
+            self.report.add_info(
+                "links", f"✓ All {len(links)} internal link targets exist", "SKILL.md"
+            )
 
     def _check_skill_completeness(self):
         """Check skill completeness based on best practices.

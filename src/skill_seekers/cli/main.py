@@ -9,6 +9,7 @@ Usage:
 
 Commands:
     create               Create skill from any source (auto-detects type)
+    context              Find cited excerpts in local Markdown or a skill
     detect               Detect a source type without creating a skill
     enhance              AI-powered enhancement (auto: API or LOCAL mode)
     enhance-status       Check enhancement status (for background/daemon modes)
@@ -49,6 +50,7 @@ from skill_seekers.cli import __version__
 # without each command re-parsing argv.
 COMMAND_CLASSES: dict[str, tuple[str, str]] = {
     "create": ("skill_seekers.cli.create_command", "CreateCommand"),
+    "context": ("skill_seekers.cli.context_command", "ContextCommand"),
     "detect": ("skill_seekers.cli.detect_command", "DetectCommand"),
     "scan": ("skill_seekers.cli.scan_command", "ScanCommand"),
     "doctor": ("skill_seekers.cli.doctor", "DoctorCommand"),
@@ -97,6 +99,9 @@ def create_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
+  # Check local documentation without building a skill
+  skill-seekers context ./docs "How do I enable search?"
+
   # Create skill from documentation (auto-detects source type)
   skill-seekers create https://docs.react.dev --name react
 
@@ -159,32 +164,11 @@ def main(argv: list[str] | None = None) -> int:
     # Class-based dispatch (new, preferred): pass parsed args to Command(args).execute()
     class_entry = COMMAND_CLASSES.get(args.command)
     if class_entry is not None:
-        # create command: handle --help-* progressive-disclosure flags before execute
-        if args.command == "create":
-            from skill_seekers.cli.arguments.create import add_create_arguments
+        if args.command == "create" and args._help_mode:
+            from skill_seekers.cli.parsers.create_parser import CreateParser
 
-            help_modes = {
-                "_help_web": "web",
-                "_help_github": "github",
-                "_help_local": "local",
-                "_help_pdf": "pdf",
-                "_help_word": "word",
-                "_help_epub": "epub",
-                "_help_video": "video",
-                "_help_config": "config",
-                "_help_advanced": "advanced",
-                "_help_all": "all",
-            }
-            for attr, mode in help_modes.items():
-                if getattr(args, attr, False):
-                    help_parser = argparse.ArgumentParser(
-                        prog="skill-seekers create",
-                        description=f"Create skill — {mode} options",
-                        formatter_class=argparse.RawDescriptionHelpFormatter,
-                    )
-                    add_create_arguments(help_parser, mode=mode)
-                    help_parser.print_help()
-                    return 0
+            CreateParser.print_mode_help(args._help_mode)
+            return 0
 
         module_path, class_name = class_entry
         try:

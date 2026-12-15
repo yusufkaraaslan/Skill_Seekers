@@ -96,12 +96,20 @@ class UnifiedScraper(SkillConverter):
             dry_run: Preview the sources that would be scraped without scraping,
                 writing output, or creating directories
         """
+        identity = {}
+        self._analysis_overrides = {}
         if isinstance(config, dict) and "config_path" in config:
             # Factory-shaped dict (get_converter("config", {...})). Explicit
             # keyword arguments win over the dict's values.
             merge_mode = merge_mode or config.get("merge_mode")
             output_dir = output_dir or config.get("output_dir")
             dry_run = dry_run or bool(config.get("dry_run"))
+            identity = {k: config[k] for k in ("name", "description") if config.get(k)}
+            self._analysis_overrides = {
+                k: config[k]
+                for k in ("enhance_level", "agent", "agent_cmd")
+                if config.get(k) is not None
+            }
             config_path = config["config_path"]
         else:
             # Legacy positional: a config path str (or raw unified config dict).
@@ -114,6 +122,7 @@ class UnifiedScraper(SkillConverter):
         logger.info(f"Loading config: {config_path}")
         self.validator = validate_config(config_path)
         self.config = self.validator.config
+        self.config.update(identity)
 
         # Determine merge mode (normalize claude-enhanced → ai-enhanced for backward compat)
         raw_mode = merge_mode or self.config.get("merge_mode", "rule-based")
@@ -921,17 +930,6 @@ class UnifiedScraper(SkillConverter):
             extract_docs = source.get("extract_docs", True)
             # Note: Signal flow analysis is automatic for Godot projects (C3.10)
 
-            # AI enhancement settings (CLI --enhance-level overrides per-source config)
-            cli_args = getattr(self, "_cli_args", None)
-            cli_enhance_level = (
-                getattr(cli_args, "enhance_level", None) if cli_args is not None else None
-            )
-            enhance_level = (
-                cli_enhance_level
-                if cli_enhance_level is not None
-                else source.get("enhance_level", 0)
-            )
-
             # Run codebase analysis
             logger.info(f"   Analysis depth: {analysis_depth}")
             if languages:
@@ -953,14 +951,15 @@ class UnifiedScraper(SkillConverter):
                 build_how_to_guides=build_how_to_guides,
                 extract_config_patterns=extract_config_patterns,
                 extract_docs=extract_docs,
-                enhance_level=enhance_level,
+                **self._analysis_options(source.get("enhance_level", 0)),
             )
 
-            # Load analysis outputs into memory.
-            # _generate_references() moves dirs into references/ and deletes originals.
+            # Keep the rendered guides alongside the structured analysis. The
+            # latter alone omits project documentation and per-file links.
             refs = temp_output / "references"
             local_data = {
                 "source_id": f"{self.name}_local_{idx}_{path_id}",
+                "refs_dir": str(refs),
                 "path": local_path,
                 "name": source_name,
                 "description": source.get("description", f"Local analysis of {path_id}"),
@@ -1007,8 +1006,10 @@ class UnifiedScraper(SkillConverter):
             # Save local data to cache
             local_data_file = os.path.join(self.data_dir, f"local_data_{idx}_{path_id}.json")
             with open(local_data_file, "w", encoding="utf-8") as f:
-                # Don't save skill_md in JSON (too large), keep it in local_data dict
-                json_data = {k: v for k, v in local_data.items() if k != "skill_md"}
+                # Reconstruct paths relative to the cache, even if it moved.
+                json_data = {
+                    k: v for k, v in local_data.items() if k not in {"skill_md", "refs_dir"}
+                }
                 json.dump(json_data, f, indent=2, ensure_ascii=False)
 
             # Move SKILL.md to cache if it exists
@@ -1505,6 +1506,9 @@ class UnifiedScraper(SkillConverter):
         local_data.update(
             {
                 "source_id": f"{self.name}_local_{idx}_{path_id}",
+                "refs_dir": os.path.join(
+                    self.data_dir, f"local_analysis_{idx}_{path_id}", "references"
+                ),
                 "path": local_path,
                 "name": source_name,
                 "description": source.get("description", f"Local analysis of {path_id}"),
@@ -1660,7 +1664,8 @@ class UnifiedScraper(SkillConverter):
         """Load JSON from primary path, falling back to secondary if not found."""
         if primary.exists():
             return self._load_json(primary)
-        return self._load_json(fallback)
+        # Disabled analysis stages and docs-only projects have neither file.
+        return self._load_json(fallback) if fallback.is_file() else {}
 
     def _load_json(self, file_path: Path) -> dict:
         """
@@ -1742,6 +1747,16 @@ class UnifiedScraper(SkillConverter):
 
         return api_refs
 
+    def _analysis_options(self, default_level: int) -> dict[str, Any]:
+        """Honor explicit creation and standalone CLI options in nested analysis."""
+        options = {"enhance_level": default_level, "agent": None, "agent_cmd": None}
+        options.update(getattr(self, "_analysis_overrides", {}))
+        args = getattr(self, "_cli_args", None)
+        for key in options:
+            if getattr(args, key, None) is not None:
+                options[key] = getattr(args, key)
+        return options
+
     def _run_c3_analysis(self, local_repo_path: str, source: dict[str, Any]) -> dict[str, Any]:
         """
         Run comprehensive C3.x codebase analysis.
@@ -1770,10 +1785,9 @@ class UnifiedScraper(SkillConverter):
         logger.info(f"   Analyzing codebase: {local_repo_path}")
 
         try:
-            # Resolve agent from CLI args for C3.x analysis
-            cli_args = getattr(self, "_cli_args", None)
-            agent = getattr(cli_args, "agent", None) if cli_args else None
-            agent_cmd = getattr(cli_args, "agent_cmd", None) if cli_args else None
+            analysis_options = self._analysis_options(2)
+            if source.get("ai_mode") == "none":
+                analysis_options["enhance_level"] = 0
 
             # Run full C3.x analysis
             _results = analyze_codebase(
@@ -1790,9 +1804,7 @@ class UnifiedScraper(SkillConverter):
                 build_how_to_guides=True,  # C3.3: How-to guides
                 extract_config_patterns=True,  # C3.4: Config patterns
                 extract_docs=True,
-                enhance_level=0 if source.get("ai_mode", "auto") == "none" else 2,
-                agent=agent,
-                agent_cmd=agent_cmd,
+                **analysis_options,
             )
 
             # Load C3.x outputs into memory.

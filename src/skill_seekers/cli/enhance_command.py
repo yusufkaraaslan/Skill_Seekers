@@ -275,7 +275,9 @@ Examples:
             print(f"   Agent           : {agent}")
         refs_dir = skill_dir / "references"
         if refs_dir.exists():
-            ref_files = list(refs_dir.glob("*.md"))
+            from skill_seekers.cli.utils import reference_paths
+
+            ref_files = reference_paths(skill_dir)
             print(f"   Reference files : {len(ref_files)}")
         print("\nTo actually run: remove --dry-run")
         return 0
