@@ -558,13 +558,28 @@ from [github/gh-actions-lock](https://github.com/github/gh-actions-lock/releases
 
 ## Release Process
 
-Releases are managed by maintainers:
+1. Update the version in `pyproject.toml`, the fallbacks in `src/skill_seekers/_version.py` and
+   the matching section in `CHANGELOG.md`. Merge the reviewed changes into main.
+2. Push a `v<version>` tag on the release commit. The tag must match both the package and `pyproject.toml`.
+3. Watch the Release workflow. Its read-only build runs the release tests, compiles the HUD, and checks
+   the wheel and source distribution. It installs the saved wheel in a clean environment and checks
+   its version and HUD. Pull requests that change the workflow, uv pin or version files run these checks
+   without uploading to PyPI.
+4. The `pypi` job environment allows only `v*` tags. The publisher downloads the build artifact by ID
+   and installs a fresh, hash-checked uv wheel from the pin at the tagged commit. After PyPI accepts
+   the distributions, a separate job creates the GitHub release using the matching changelog section.
+5. Verify both releases before announcing them. If only the GitHub release job fails, rerun that job
+   while the artifact is available (seven days).
 
-1. Update version in relevant files
-2. Update CHANGELOG.md
-3. Create and push version tag
-4. GitHub Actions will create the release
-5. Announce on relevant channels
+### PyPI publishing
+
+The upload step reads the project token from the GitHub secret `PYPI_API_TOKEN` through
+`UV_PUBLISH_TOKEN`. The build, tests and GitHub release run in other jobs. The publishing job
+has read-only repository access and does not check out the source or install the project.
+
+To update uv, refresh the version and reviewed SHA-256 hashes in `.github/requirements/uv.txt` together.
+Check the [PyPI release files](https://pypi.org/project/uv/#files) and test the install in a clean
+virtual environment with `python -m pip install --force-reinstall --only-binary=:all: --require-hashes -r .github/requirements/uv.txt`.
 
 ---
 
