@@ -1,8 +1,13 @@
 # Installation Guide
 
-> **Skill Seekers v3.9.0**
+Install the CLI in a virtual environment. Add the `ui` extra for the local [developer workspace](../guides/WEB_UI.md).
 
-Get Skill Seekers installed and running in under 5 minutes.
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+Release wheels include the compiled web interface. To run the latest redesign from a checkout, follow the [frontend build instructions](../guides/WEB_UI.md#launch-the-workspace).
 
 ---
 
@@ -25,8 +30,8 @@ Get Skill Seekers installed and running in under 5 minutes.
 # Basic installation
 pip install skill-seekers
 
-# With all platform support
-pip install skill-seekers[all-llms]
+# With model provider SDKs
+pip install "skill-seekers[all-llms]"
 
 # Verify installation
 skill-seekers --version
@@ -40,7 +45,7 @@ pip install pipx
 pipx ensurepath
 
 # Install skill-seekers
-pipx install skill-seekers[all-llms]
+pipx install "skill-seekers[all-llms]"
 ```
 
 ### Option 3: Development (from source)
@@ -51,7 +56,7 @@ git clone https://github.com/yusufkaraaslan/Skill_Seekers.git
 cd Skill_Seekers
 
 # Install in editable mode
-pip install -e ".[all-llms,dev]"
+python -m pip install -e ".[all-llms,ui]"
 
 # Verify
 skill-seekers --version
@@ -74,12 +79,12 @@ pip install skill-seekers
 - Basic packaging
 - Local enhancement (Claude Code)
 
-### Full Install
+### Install the bundled extras
 
-All features and platforms:
+The `all` extra includes the UI, MCP, model providers, document readers, and cloud clients. Install `browser` or `video-full` separately when needed.
 
 ```bash
-pip install skill-seekers[all-llms]
+python -m pip install "skill-seekers[all]"
 ```
 
 **Includes:**
@@ -87,7 +92,7 @@ pip install skill-seekers[all-llms]
 - Google Gemini support
 - OpenAI ChatGPT support
 - MiniMax AI support
-- All vector databases
+- Vector database upload clients
 - MCP server
 - Cloud storage (S3, GCS, Azure)
 
@@ -97,16 +102,16 @@ Install only what you need:
 
 ```bash
 # Specific platform only
-pip install skill-seekers[gemini]      # Google Gemini
-pip install skill-seekers[openai]      # OpenAI
-pip install skill-seekers[minimax]     # MiniMax AI
-pip install skill-seekers[chroma]      # ChromaDB
+pip install "skill-seekers[gemini]"      # Google Gemini
+pip install "skill-seekers[openai]"      # OpenAI
+pip install "skill-seekers[minimax]"     # MiniMax AI
+pip install "skill-seekers[chroma]"      # ChromaDB
 
 # Multiple extras
-pip install skill-seekers[gemini,openai,chroma]
+pip install "skill-seekers[gemini,openai,chroma]"
 
 # Development
-pip install skill-seekers[dev]
+uv sync --group dev
 ```
 
 ---
@@ -115,30 +120,29 @@ pip install skill-seekers[dev]
 
 | Extra | Description | Install Command |
 |-------|-------------|-----------------|
-| `gemini` | Google Gemini support | `pip install skill-seekers[gemini]` |
-| `openai` | OpenAI ChatGPT support | `pip install skill-seekers[openai]` |
-| `minimax` | MiniMax AI support | `pip install skill-seekers[minimax]` |
-| `mcp` | MCP server | `pip install skill-seekers[mcp]` |
-| `chroma` | ChromaDB export | `pip install skill-seekers[chroma]` |
-| `weaviate` | Weaviate export | `pip install skill-seekers[weaviate]` |
-| `qdrant` | Qdrant export | `pip install skill-seekers[qdrant]` |
-| `faiss` | FAISS export | `pip install skill-seekers[faiss]` |
-| `s3` | AWS S3 storage | `pip install skill-seekers[s3]` |
-| `gcs` | Google Cloud Storage | `pip install skill-seekers[gcs]` |
-| `azure` | Azure Blob Storage | `pip install skill-seekers[azure]` |
-| `embedding` | Embedding server | `pip install skill-seekers[embedding]` |
-| `video` | YouTube/video transcript extraction | `pip install skill-seekers[video]` |
-| `video-full` | + Whisper transcription, scene detection | `pip install skill-seekers[video-full]` |
-| `jupyter` | Jupyter Notebook extraction | `pip install skill-seekers[jupyter]` |
-| `asciidoc` | AsciiDoc document processing | `pip install skill-seekers[asciidoc]` |
-| `pptx` | PowerPoint presentation extraction | `pip install skill-seekers[pptx]` |
-| `rss` | RSS/Atom feed extraction | `pip install skill-seekers[rss]` |
-| `confluence` | Confluence wiki extraction | `pip install skill-seekers[confluence]` |
-| `notion` | Notion workspace extraction | `pip install skill-seekers[notion]` |
-| `chat` | Slack/Discord export extraction | `pip install skill-seekers[chat]` |
-| `all-llms` | All LLM platforms | `pip install skill-seekers[all-llms]` |
-| `all` | Everything | `pip install skill-seekers[all]` |
-| `dev` | Development tools | `pip install skill-seekers[dev]` |
+| `ui` | Local web interface | `pip install "skill-seekers[ui]"` |
+| `gemini` | Google Gemini support | `pip install "skill-seekers[gemini]"` |
+| `openai` | OpenAI ChatGPT support | `pip install "skill-seekers[openai]"` |
+| `minimax` | MiniMax AI support | `pip install "skill-seekers[minimax]"` |
+| `mcp` | MCP server | `pip install "skill-seekers[mcp]"` |
+| `chroma` | ChromaDB export | `pip install "skill-seekers[chroma]"` |
+| `weaviate` | Weaviate export | `pip install "skill-seekers[weaviate]"` |
+| `s3` | AWS S3 storage | `pip install "skill-seekers[s3]"` |
+| `gcs` | Google Cloud Storage | `pip install "skill-seekers[gcs]"` |
+| `azure` | Azure Blob Storage | `pip install "skill-seekers[azure]"` |
+| `embedding` | Embedding server | `pip install "skill-seekers[embedding]"` |
+| `video` | YouTube/video transcript extraction | `pip install "skill-seekers[video]"` |
+| `video-full` | + Whisper transcription, scene detection | `pip install "skill-seekers[video-full]"` |
+| `jupyter` | Jupyter Notebook extraction | `pip install "skill-seekers[jupyter]"` |
+| `asciidoc` | AsciiDoc document processing | `pip install "skill-seekers[asciidoc]"` |
+| `pptx` | PowerPoint presentation extraction | `pip install "skill-seekers[pptx]"` |
+| `rss` | RSS/Atom feed extraction | `pip install "skill-seekers[rss]"` |
+| `confluence` | Confluence wiki extraction | `pip install "skill-seekers[confluence]"` |
+| `notion` | Notion workspace extraction | `pip install "skill-seekers[notion]"` |
+| `chat` | Slack/Discord export extraction | `pip install "skill-seekers[chat]"` |
+| `all-llms` | All LLM platforms | `pip install "skill-seekers[all-llms]"` |
+| `all` | Bundled extras except browser rendering and full video processing | `pip install "skill-seekers[all]"` |
+| Dev group | Development tools from the checkout | `uv sync --group dev` |
 
 > **Video visual deps:** After installing `skill-seekers[video-full]`, run `skill-seekers create --setup` to auto-detect your GPU (NVIDIA/AMD/CPU) and install the correct PyTorch variant + easyocr.
 
@@ -191,12 +195,12 @@ skill-seekers create https://docs.python.org/3/ --dry-run
 ```bash
 # Using Homebrew Python
 brew install python@3.12
-pip3.12 install skill-seekers[all-llms]
+pip3.12 install "skill-seekers[all-llms]"
 
 # Or with pyenv
 pyenv install 3.12
 pyenv global 3.12
-pip install skill-seekers[all-llms]
+pip install "skill-seekers[all-llms]"
 ```
 
 ### Linux (Ubuntu/Debian)
@@ -207,7 +211,7 @@ sudo apt update
 sudo apt install python3-pip python3-venv
 
 # Install skill-seekers
-pip3 install skill-seekers[all-llms]
+pip3 install "skill-seekers[all-llms]"
 
 # Make available system-wide
 sudo ln -s ~/.local/bin/skill-seekers /usr/local/bin/
@@ -219,7 +223,7 @@ sudo ln -s ~/.local/bin/skill-seekers /usr/local/bin/
 
 ```powershell
 # Or use Windows directly (PowerShell)
-python -m pip install skill-seekers[all-llms]
+python -m pip install "skill-seekers[all-llms]"
 
 # Add to PATH if needed
 [Environment]::SetEnvironmentVariable("Path", $env:Path + ";$env:APPDATA\Python\Python312\Scripts", "User")
@@ -263,7 +267,7 @@ pip install --user skill-seekers
 # Or use a virtual environment
 python3 -m venv venv
 source venv/bin/activate
-pip install skill-seekers[all-llms]
+pip install "skill-seekers[all-llms]"
 ```
 
 ### Import errors
@@ -282,7 +286,7 @@ python -c "import skill_seekers; print(skill_seekers.__version__)"
 # Use virtual environment
 python3 -m venv skill-seekers-env
 source skill-seekers-env/bin/activate
-pip install skill-seekers[all-llms]
+pip install "skill-seekers[all-llms]"
 ```
 
 ---
@@ -293,8 +297,8 @@ pip install skill-seekers[all-llms]
 # Upgrade to latest
 pip install --upgrade skill-seekers
 
-# Upgrade with all extras
-pip install --upgrade skill-seekers[all-llms]
+# Upgrade with model provider SDKs
+pip install --upgrade "skill-seekers[all-llms]"
 
 # Check current version
 skill-seekers --version

@@ -1,8 +1,6 @@
 # CLI Reference - Skill Seekers
 
-> **Version:** 3.6.0
-> **Last Updated:** 2026-03-15
-> **Complete reference for all 30 CLI commands**
+Use `skill-seekers --help` for the commands in your installation. The [changelog](../../CHANGELOG.md) identifies features available in the source checkout ahead of the next release.
 
 ---
 
@@ -18,6 +16,7 @@
   - [chat](#chat) - Extract from Slack/Discord
   - [config](#config) - Configuration wizard
   - [confluence](#confluence) - Extract from Confluence
+  - [context](#context) - Find cited passages in local Markdown
   - [create](#create) - Create skill (auto-detects source)
   - [enhance](#enhance) - AI enhancement (local mode)
   - [enhance-status](#enhance-status) - Monitor enhancement
@@ -42,6 +41,7 @@
   - [doctor](#doctor) - Check environment health and dependencies
   - [scrape](#scrape) - Scrape documentation
   - [stream](#stream) - Stream large files
+  - [ui](#ui) - Open the developer workspace
   - [unified](#unified) - Multi-source scraping
   - [update](#update) - Incremental updates
   - [upload](#upload) - Upload to platform
@@ -55,7 +55,7 @@
 
 ## Overview
 
-Skill Seekers provides a unified CLI for converting documentation, GitHub repositories, PDFs, videos, notebooks, wikis, and 18 source types (17 + config) into AI-ready skills for 21+ LLM platforms and RAG pipelines.
+Use `create` for URLs, repositories, directories, documents, and unified configs. The source-specific sections below describe options for individual converters. Use `context` for a one-off lookup or `ui` for the local web app.
 
 ### Installation
 
@@ -64,10 +64,10 @@ Skill Seekers provides a unified CLI for converting documentation, GitHub reposi
 pip install skill-seekers
 
 # With all platform support
-pip install skill-seekers[all-llms]
+pip install "skill-seekers[all-llms]"
 
 # Development setup
-pip install -e ".[all-llms,dev]"
+pip install -e ".[all-llms,ui]"
 ```
 
 Verify installation:
@@ -83,7 +83,7 @@ These flags work with **all source-type subcommands and `create`**:
 |------|-------------|
 | `-h, --help` | Show help message and exit |
 | `--version` | Show version number and exit |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `-d, --description` | Skill description |
 | `-o, --output` | Output directory |
 | `--enhance-level` | AI enhancement level (0-3) |
@@ -136,13 +136,12 @@ skill-seekers create DIR [options]
 
 | Short | Long | Default | Description |
 |-------|------|---------|-------------|
-| `-n` | `--name` | auto | Skill name (defaults to directory name) |
+| | `--name` | auto | Skill name (defaults to directory name) |
 | `-d` | `--description` | auto | Skill description |
-| | `--preset` | standard | Analysis preset: quick, standard, comprehensive |
-| | `--preset-list` | | Show available presets and exit |
+| `-p` | `--preset` | unset | Local analysis preset. Choose `quick`, `standard`, or `comprehensive` |
 | | `--languages` | auto | Comma-separated languages (Python,JavaScript,C++) |
 | | `--file-patterns` | | Comma-separated file patterns |
-| | `--enhance-level` | 0 | AI enhancement: 0=off (default), 1=SKILL.md, 2=+config, 3=full |
+| | `--enhance-level` | configured | AI enhancement. Choose 0 to skip it, 1 for SKILL.md, 2 for analysis, or 3 for full enhancement |
 | | `--api-key` | | Anthropic API key (or ANTHROPIC_API_KEY env) |
 | | `--enhance-workflow` | | Apply workflow preset (can use multiple) |
 | | `--enhance-stage` | | Add inline enhancement stage (name:prompt) |
@@ -201,7 +200,7 @@ skill-seekers create <asciidoc-file> [options]
 | Flag | Description |
 |------|-------------|
 | `--asciidoc-path PATH` | Path to AsciiDoc file or directory |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--from-json FILE` | Build from extracted JSON |
 | `--enhance-level` | AI enhancement (default: 0) |
 | `--dry-run` | Preview without executing |
@@ -235,7 +234,7 @@ skill-seekers create [options]
 |------|-------------|
 | `--chat-export-path PATH` | Path to Slack/Discord export directory |
 | `--platform {slack,discord}` | Chat platform (default: slack) |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--dry-run` | Preview without executing |
 
 **Examples:**
@@ -307,7 +306,7 @@ skill-seekers create [options]
 | `--space-key KEY` | Confluence space key |
 | `--conf-export-path PATH` | Path to Confluence HTML/XML export directory |
 | `--max-pages N` | Max pages to extract |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--dry-run` | Preview without executing |
 
 Authentication comes from the `CONFLUENCE_USERNAME` / `CONFLUENCE_TOKEN`
@@ -324,6 +323,25 @@ skill-seekers create --conf-base-url https://wiki.example.com --space-key DEV --
 # From export
 skill-seekers create --conf-export-path ./confluence-export/ --name team-docs
 ```
+
+---
+
+### context
+
+Find cited excerpts in a Markdown file, directory, or existing skill. Lookup uses a temporary in-memory index of the current files. It runs no skill scripts and makes no model calls.
+
+```bash
+skill-seekers context ./docs/guides "How do I preview a skill build?" --limit 1
+skill-seekers context output/project-guides "request timeout" --max-chars 1800 --json
+```
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `--limit` | 3 | Maximum number of matching excerpts |
+| `--max-chars` | 3000 | Total text budget including citations and separators |
+| `--json` | Off | Emit a JSON list of excerpts with file, heading, anchor, content, and truncation status |
+
+No matches produce an empty list in JSON mode and exit status 0. Invalid paths or limits return 2. See [search and indexing](../features/SKILL_SEARCH_INDEX.md) for portable search and index refresh.
 
 ---
 
@@ -366,10 +384,13 @@ skill-seekers create [source] [options]
 
 | Short | Long | Default | Description |
 |-------|------|---------|-------------|
-| `-n` | `--name` | auto | Skill name |
+| | `--name` | auto | Skill name |
 | `-d` | `--description` | auto | Skill description |
 | `-o` | `--output` | auto | Output directory |
-| `-p` | `--preset` | | Analysis preset: quick, standard, comprehensive |
+| `-p` | `--preset` | | Local analysis scope. Choose `quick`, `standard` or `comprehensive` |
+| | `--agent` | configured | Select the agent for AI enhancement |
+| | `--install-to` | off | Copy the completed skill to a single [agent destination](#install-agent) |
+| | `--json` | off | Return build, enhancement, index and installation results plus warnings and errors |
 | `-c` | `--config` | | Load settings from JSON file |
 | | `--enhance-level` | 2 | AI enhancement level (0-3) |
 | | `--api-key` | | Anthropic API key |
@@ -386,13 +407,13 @@ skill-seekers create [source] [options]
 | | `--help-github` | | Show GitHub options |
 | | `--help-local` | | Show local analysis options |
 | | `--help-pdf` | | Show PDF options |
-| | `--help-all` | | Show all 120+ options |
+| | `--help-all` | | Show the complete list of options |
 
 **Examples:**
 
 ```bash
 # Documentation website
-skill-seekers create https://docs.django.com/
+skill-seekers create https://docs.djangoproject.com/ --name django
 
 # GitHub repository
 skill-seekers create facebook/react
@@ -403,8 +424,11 @@ skill-seekers create ./my-project
 # PDF file
 skill-seekers create manual.pdf --name product-docs
 
-# With preset
-skill-seekers create https://docs.react.dev/ --preset quick
+# Analyze a local project with a preset
+skill-seekers create ./my-project --preset quick --enhance-level 0
+
+# Build, index and install a skill in the current project
+skill-seekers create ./docs --name project-guides --enhance-level 0 --index --install-to codex --json
 
 # With enhancement workflow
 skill-seekers create ./my-project --enhance-workflow security-focus
@@ -693,13 +717,11 @@ skill-seekers install --config react --dry-run
 
 ### install-agent
 
-Install skill to AI agent directories (Cursor, Windsurf, Cline).
-
-**Purpose:** Direct installation to IDE AI assistant context directories.
+Copy a skill into an agent's skill directory. For Codex, run this command from the target project to install under `.agents/skills/`. If installation fails after a successful build, retry this step using the existing skill directory.
 
 The installed folder uses the `name` from `SKILL.md` frontmatter. For example, a packaged folder `demo-opencode/` with `name: demo` installs as `demo/`. Missing, malformed, or unsafe names fall back to the source folder name. Frontmatter is copied unchanged.
 
-Existing installations require `--force` to replace. To install a separate copy, change the frontmatter name; renaming the source folder alone does not override it. Symlink destinations and overlapping source/destination folders are refused, including with `--force`.
+Existing installations require `--force` to replace. To install a separate copy, change the frontmatter name. Symlink destinations and overlapping source/destination folders are refused, including with `--force`.
 
 **Syntax:**
 ```bash
@@ -711,17 +733,21 @@ skill-seekers install-agent SKILL_DIRECTORY --agent AGENT [options]
 | Name | Required | Description |
 |------|----------|-------------|
 | `SKILL_DIRECTORY` | Yes | Path to skill directory |
-| `--agent AGENT` | Yes | Target agent: cursor, windsurf, cline, continue, roo, aider, bolt, kilo, kimi-code |
+| `--agent AGENT` | Yes | Select an [agent](../../README.md#install-a-project-copy) such as `codex`, `claude`, `cursor`, or `vscode`. The value `all` includes global destinations |
 
 **Flags:**
 
 | Short | Long | Description |
 |-------|------|-------------|
-| | `--force` | Overwrite existing |
+| | `--dry-run` | Show the destination without copying files |
+| | `--force` | Replace an existing installation |
 
 **Examples:**
 
 ```bash
+# Preview the project-specific Codex destination
+skill-seekers install-agent output/project-guides --agent codex --dry-run
+
 # Install to Cursor
 skill-seekers install-agent output/react/ --agent cursor
 
@@ -750,7 +776,7 @@ skill-seekers create <notebook.ipynb> [options]
 | Flag | Description |
 |------|-------------|
 | `--notebook PATH` | Path to .ipynb file or directory |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--from-json FILE` | Build from extracted JSON |
 | `--enhance-level` | AI enhancement (default: 0) |
 | `--dry-run` | Preview without executing |
@@ -784,7 +810,7 @@ skill-seekers create <manpage.1> [options]
 |------|-------------|
 | `--man-names NAMES` | Comma-separated man page names (e.g., `ls,grep,find`) |
 | `--man-path PATH` | Path to directory containing man page files |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--dry-run` | Preview without executing |
 
 **Examples:**
@@ -858,7 +884,7 @@ skill-seekers create [options]
 | `--database-id ID` | Notion database ID to extract from |
 | `--page-id ID` | Notion page ID to extract from |
 | `--notion-export-path PATH` | Path to Notion export directory |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--dry-run` | Preview without executing |
 
 The Notion integration token comes from the `NOTION_TOKEN` environment variable.
@@ -893,7 +919,7 @@ skill-seekers create <openapi.yaml> [options]
 |------|-------------|
 | `--spec PATH` | Path to OpenAPI/Swagger spec file |
 | `--spec-url URL` | URL to OpenAPI/Swagger spec |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--from-json FILE` | Build from extracted JSON |
 | `--enhance-level` | AI enhancement (default: 0) |
 | `--dry-run` | Preview without executing |
@@ -931,7 +957,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 
 | Short | Long | Default | Description |
 |-------|------|---------|-------------|
-| | `--target` | claude | Target platform |
+| | `--target` | auto | Select a package format. Defaults to Markdown when no provider is detected |
 | | `--no-open` | | Don't open output folder |
 | | `--skip-quality-check` | | Skip quality checks |
 | | `--upload` | | Auto-upload after packaging |
@@ -952,7 +978,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | Google Gemini | tar.gz | `--target gemini` |
 | OpenAI | ZIP + Vector | `--target openai` |
 | MiniMax | ZIP | `--target minimax` |
-| OpenCode | ZIP | `--target opencode` |
+| OpenCode | Skill directory | `--target opencode` |
 | Kimi | ZIP | `--target kimi` |
 | DeepSeek | ZIP | `--target deepseek` |
 | Qwen | ZIP | `--target qwen` |
@@ -969,12 +995,14 @@ skill-seekers package SKILL_DIRECTORY [options]
 | FAISS | Index | `--target faiss` |
 | Pinecone | Markdown | `--target pinecone` |
 | Markdown | ZIP | `--target markdown` |
+| Atlas | ZIP | `--target atlas` |
+| IBM Bob | Skill directory | `--target ibm-bob` |
 
 **Examples:**
 
 ```bash
-# Package for Claude (default)
-skill-seekers package output/react/
+# Package for Claude
+skill-seekers package output/react/ --target claude
 
 # Package for Gemini
 skill-seekers package output/react/ --target gemini
@@ -1066,7 +1094,7 @@ skill-seekers create <slides.pptx> [options]
 | Flag | Description |
 |------|-------------|
 | `--pptx PATH` | Path to PowerPoint file (.pptx) |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--from-json FILE` | Build from extracted JSON |
 | `--enhance-level` | AI enhancement (default: 0) |
 | `--dry-run` | Preview without executing |
@@ -1186,7 +1214,7 @@ skill-seekers create <feed.rss> [options]
 |------|-------------|
 | `--feed-url URL` | URL of the RSS/Atom feed |
 | `--feed-path PATH` | Path to local RSS/Atom feed file |
-| `-n, --name` | Skill name |
+| `--name` | Skill name |
 | `--dry-run` | Preview without executing |
 
 **Examples:**
@@ -1492,6 +1520,24 @@ skill-seekers stream big-docs.md --output chunks.json
 
 ---
 
+### ui
+
+Launch the [local developer workspace](../guides/WEB_UI.md). Release wheels include the web frontend. Install the backend with `python -m pip install "skill-seekers[ui]"`. A source checkout also needs a [frontend build](../guides/WEB_UI.md#launch-the-workspace).
+
+```bash
+skill-seekers ui
+skill-seekers ui --root ./my-project --port 8771 --no-browser
+```
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `--root` | Current directory | Workspace for relative source paths, configs, and generated skills |
+| `--host` | `127.0.0.1` | Local loopback address |
+| `--port` | `8770` | Port serving the UI and its API |
+| `--no-browser` | Off | Start the server without opening a browser tab |
+
+---
+
 ### unified
 
 Multi-source scraping combining docs + GitHub + PDF.
@@ -1613,7 +1659,7 @@ skill-seekers upload PACKAGE_FILE [options]
 
 | Short | Long | Default | Description |
 |-------|------|---------|-------------|
-| | `--target` | claude | Target platform |
+| | `--target` | auto | Select an upload destination |
 | | `--api-key` | | Platform API key |
 | | `--chroma-url` | | ChromaDB URL |
 | | `--persist-directory` | ./chroma_db | ChromaDB local directory |
@@ -1627,16 +1673,16 @@ skill-seekers upload PACKAGE_FILE [options]
 
 ```bash
 # Upload to Claude
-skill-seekers upload output/react-claude.zip
+skill-seekers upload output/react.zip --target claude
 
 # Upload to Gemini
 skill-seekers upload output/react-gemini.tar.gz --target gemini
 
 # Upload to ChromaDB
-skill-seekers upload output/react-chroma.zip --target chroma
+skill-seekers upload output/react-chroma.json --target chroma
 
 # Upload to Weaviate Cloud
-skill-seekers upload output/react-weaviate.zip --target weaviate \
+skill-seekers upload output/react-weaviate.json --target weaviate \
   --use-cloud --cluster-url https://xxx.weaviate.network
 ```
 
@@ -1761,7 +1807,7 @@ skill-seekers enhance output/react/
 skill-seekers package output/react/ --target claude
 
 # 5. Upload
-skill-seekers upload output/react-claude.zip
+skill-seekers upload output/react.zip --target claude
 ```
 
 ### Workflow 2: GitHub → Skill
@@ -1774,7 +1820,7 @@ skill-seekers create  facebook/react
 skill-seekers package output/react/ --target claude
 
 # 3. Upload
-skill-seekers upload output/react-claude.zip
+skill-seekers upload output/react.zip --target claude
 ```
 
 ### Workflow 3: Local Codebase → Skill
@@ -1818,7 +1864,7 @@ skill-seekers package output/my-project/ --target claude
 skill-seekers install --config react --destination ./output
 
 # Or with create
-skill-seekers create https://docs.react.dev/ --preset standard
+skill-seekers create https://react.dev/ --max-pages 10 --enhance-level 0
 ```
 
 ---

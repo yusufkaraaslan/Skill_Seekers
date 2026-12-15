@@ -1,14 +1,10 @@
 # Skill Seekers Documentation
 
-> **Complete documentation for Skill Seekers v3.7.0**
+Use Skill Seekers to turn source material into a guide for your agent, export references to a retrieval system, or look up a passage in local Markdown.
 
----
-
-## Welcome!
-
-This is the official documentation for **Skill Seekers** - the universal tool for converting **18 source types** (documentation sites, GitHub repos, PDFs, videos, Word docs, EPUB books, Jupyter notebooks, local HTML, OpenAPI specs, AsciiDoc, PowerPoint, RSS/Atom feeds, man pages, Confluence, Notion, Slack/Discord, and local codebases) into AI-ready skills for 21+ platforms.
-
----
+- [Open the developer workspace](guides/WEB_UI.md) to create, edit, install, and export skills in the browser.
+- [Find a cited passage or add a search index](features/SKILL_SEARCH_INDEX.md) to a reusable skill.
+- [Check release notes](../CHANGELOG.md) for differences between the checkout and the published package.
 
 ## Where Should I Start?
 
@@ -17,7 +13,7 @@ This is the official documentation for **Skill Seekers** - the universal tool fo
 Start with our **Getting Started** guides:
 
 1. [Installation](getting-started/01-installation.md) - Install Skill Seekers
-2. [Quick Start](getting-started/02-quick-start.md) - Create your first skill in 3 commands
+2. [Quick Start](getting-started/02-quick-start.md) - Look up a question or build your first skill
 3. [Your First Skill](getting-started/03-your-first-skill.md) - Complete walkthrough
 4. [Next Steps](getting-started/04-next-steps.md) - Where to go from here
 5. [Scan a Project](getting-started/05-scan-a-project.md) - Bootstrap configs from a codebase
@@ -37,7 +33,7 @@ Explore our **User Guides**:
 
 Look up specific information:
 
-- [CLI Reference](reference/CLI_REFERENCE.md) - All 19 commands
+- [CLI Reference](reference/CLI_REFERENCE.md) - Options, examples, and exit codes
 - [MCP Reference](reference/MCP_REFERENCE.md) - 40 MCP tools
 - [Config Format](reference/CONFIG_FORMAT.md) - JSON specification
 - [Environment Variables](reference/ENVIRONMENT_VARIABLES.md) - All env vars
@@ -57,14 +53,14 @@ Power user features:
 
 ## Quick Reference
 
-### The 3 Commands
+### Build a small skill from a website
 
 ```bash
 # 1. Install
 pip install skill-seekers
 
 # 2. Create skill
-skill-seekers create https://docs.django.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. Package for Claude
 skill-seekers package output/django --target claude
@@ -73,8 +69,14 @@ skill-seekers package output/django --target claude
 ### Common Commands
 
 ```bash
+# Open the workspace after installing the ui extra
+skill-seekers ui
+
+# Search Markdown directly from a checkout
+skill-seekers context ./docs/guides "How do I preview a skill build?" --limit 1
+
 # Create from any source (auto-detects type)
-skill-seekers create https://docs.django.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 skill-seekers create facebook/react
 skill-seekers create manual.pdf
 skill-seekers create notebook.ipynb
@@ -89,7 +91,7 @@ skill-seekers enhance output/my-skill/
 skill-seekers package output/my-skill/ --target claude
 
 # Upload
-skill-seekers upload output/my-skill-claude.zip
+skill-seekers upload output/my-skill.zip --target claude
 
 # Install complete workflow
 skill-seekers install --config react --target claude
@@ -130,6 +132,7 @@ docs/
 │   └── 06-troubleshooting.md
 │
 ├── guides/                  # How-to guides
+│   ├── WEB_UI.md             # Local developer workspace
 │   ├── MCP_SETUP.md
 │   ├── MIGRATION_GUIDE.md
 │   ├── TESTING_GUIDE.md
@@ -147,7 +150,7 @@ docs/
 │   └── ENHANCEMENT.md
 │
 ├── reference/               # Technical reference
-│   ├── CLI_REFERENCE.md     # 19 commands
+│   ├── CLI_REFERENCE.md     # CLI commands and examples
 │   ├── MCP_REFERENCE.md     # 40 MCP tools
 │   ├── CONFIG_FORMAT.md     # JSON spec
 │   └── ENVIRONMENT_VARIABLES.md
@@ -192,16 +195,7 @@ For Cursor, Windsurf, Cline, Roo, Aider, Bolt, Kilo, Continue, Kimi Code:
 
 1. [Your First Skill](getting-started/03-your-first-skill.md)
 2. [Local Codebase Analysis](user-guide/02-scraping.md#local-codebase-analysis)
-3. `skill-seekers install-agent --agent cursor`
-
----
-
-## Version Information
-
-- **Current Version:** 3.7.0
-- **Last Updated:** 2026-06-11
-- **Source Types:** 18
-- **Python Required:** 3.10+
+3. `skill-seekers install-agent output/my-skill --agent cursor`
 
 ---
 
