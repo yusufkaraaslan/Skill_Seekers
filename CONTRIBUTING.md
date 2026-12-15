@@ -538,11 +538,13 @@ When adding new classes or modules, please update the corresponding UML diagram 
 
 ## Release Process
 
-1. Update the package version and its section in `CHANGELOG.md`. Merge the reviewed changes into main.
+1. Update the version in `pyproject.toml`, the fallbacks in `src/skill_seekers/_version.py` and
+   the matching section in `CHANGELOG.md`. Merge the reviewed changes into main.
 2. Push a `v<version>` tag on the release commit. The tag must match both the package and `pyproject.toml`.
 3. Watch the Release workflow. Its read-only build runs the release tests, compiles the HUD, and checks
-   the wheel and source distribution. Pull requests that change the workflow or the uv pin also build
-   the distributions without uploading them to PyPI.
+   the wheel and source distribution. It installs the saved wheel in a clean environment and checks
+   its version and HUD. Pull requests that change the workflow, uv pin or version files run these checks
+   without uploading to PyPI.
 4. The `pypi` job environment allows only `v*` tags. The publisher downloads the build artifact by ID
    and installs a fresh, hash-checked uv wheel from the pin at the tagged commit. After PyPI accepts
    the distributions, a separate job creates the GitHub release using the matching changelog section.
