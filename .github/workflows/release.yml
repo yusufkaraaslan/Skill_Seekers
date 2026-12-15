@@ -20,12 +20,12 @@ jobs:
     outputs:
       artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     steps:
-    - uses: actions/checkout@v4.4.0
+    - uses: actions/checkout@v7.0.1
       with:
         submodules: recursive
         persist-credentials: false
 
-    - uses: actions/setup-python@v5.6.0
+    - uses: actions/setup-python@v7.1.0
       with:
         python-version: '3.10'
 
@@ -73,9 +73,10 @@ jobs:
           -m "not slow and not integration and not e2e and not network and not serial and not mcp_only" \
           --timeout=120
 
-    - uses: actions/setup-node@v4.4.0
+    - uses: actions/setup-node@v7.2.0
       with:
         node-version: '22'
+        package-manager-cache: false
 
     - name: Compile the HUD into the package
       working-directory: ui

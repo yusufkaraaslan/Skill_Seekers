@@ -536,6 +536,26 @@ When adding new classes or modules, please update the corresponding UML diagram 
 
 ---
 
+## Updating GitHub Actions
+
+The workflows in `.github/workflows/` share a [GitHub Actions lockfile](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles).
+The required Tests workflow checks the locked commits and their source repositories, including
+dependencies of composite actions. When updating a workflow:
+
+1. Review the upstream release notes and update the action reference and any renamed inputs.
+2. Install the official CLI extension once with `gh extension install github/gh-actions-lock`.
+3. From the repository root, run `gh actions-lock`. Review `git diff -- .github/workflows`
+   for new actions, changed commits and repository identity changes. Investigate moved tags before
+   accepting them.
+4. Run `gh actions-lock --verify` and commit the workflow changes and generated `actions.lock` together.
+   For a quick offline coverage check, use `gh actions-lock --verify-local`.
+
+The lint job downloads the verifier separately. To upgrade it, update `LOCK_VERSION` and
+`LOCK_SHA256` in `tests.yml` together after checking the `linux-amd64` release asset
+from [github/gh-actions-lock](https://github.com/github/gh-actions-lock/releases).
+
+---
+
 ## Release Process
 
 1. Update the version in `pyproject.toml`, the fallbacks in `src/skill_seekers/_version.py` and

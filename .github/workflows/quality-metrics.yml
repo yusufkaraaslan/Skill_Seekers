@@ -27,11 +27,11 @@ jobs:
     name: Quality Metrics Analysis
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4.4.0
+    - uses: actions/checkout@v7.0.1
       with:
         persist-credentials: false
 
-    - uses: actions/setup-python@v5.6.0
+    - uses: actions/setup-python@v7.1.0
       with:
         python-version: '3.12'
 
@@ -46,7 +46,7 @@ jobs:
 
     - name: Upload quality reports
       if: ${{ !cancelled() }}
-      uses: actions/upload-artifact@v4.6.2
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: quality-metrics-reports
         path: ${{ runner.temp }}/quality-reports/
