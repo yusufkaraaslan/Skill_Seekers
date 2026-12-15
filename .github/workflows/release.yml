@@ -2,27 +2,30 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+  pull_request:
+    branches: [development, main]
+    paths:
+      - '.github/workflows/release.yml'
+      - '.github/requirements/uv.txt'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    outputs:
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     steps:
     - uses: actions/checkout@v4.4.0
       with:
-        submodules: 'recursive'
+        submodules: recursive
         persist-credentials: false
 
-    - name: Set up Python
-      uses: actions/setup-python@v5.6.0
+    - uses: actions/setup-python@v5.6.0
       with:
         python-version: '3.10'
-        cache: 'pip'
 
     - name: Install uv
       run: >-
@@ -33,12 +36,34 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install -r requirements.txt
-        if [ -f skill_seeker_mcp/requirements.txt ]; then pip install -r skill_seeker_mcp/requirements.txt; fi
-        # Install package in editable mode for tests (required for src/ layout);
-        # the [ui] extra (fastapi) is needed by the Seeker HUD API tests, matching tests.yml
         pip install -e ".[ui]"
 
-    - name: Run tests
+    - name: Verify release version
+      run: |
+        python - <<'PY'
+        import os
+        import sys
+        from pathlib import Path
+
+        import skill_seekers
+        if sys.version_info >= (3, 11):
+            import tomllib
+        else:
+            import tomli as tomllib
+
+        if sys.version_info < (3, 10):
+            sys.exit("Python 3.10 or later is required")
+        version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        if version != skill_seekers.__version__:
+            sys.exit("Package and pyproject.toml versions disagree")
+        if os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
+            sys.exit(f"Expected tag v{version}")
+        print(f"Building Skill Seekers {version}")
+        PY
+
+    # Pull requests already run the complete test matrix in tests.yml.
+    - name: Run release tests
+      if: github.event_name == 'push'
       timeout-minutes: 30
       run: |
         pip install pytest-timeout psutil
@@ -46,98 +71,104 @@ jobs:
           -m "not slow and not integration and not e2e and not network and not serial and not mcp_only" \
           --timeout=120
 
-    - name: Extract version from tag
-      id: get_version
-      run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-
-    - name: Verify Python version
-      run: |
-        python --version
-        python -c "import sys; assert sys.version_info >= (3, 10), f'Python {sys.version} is not >= 3.10'"
-
-    - name: Verify version consistency
-      run: |
-        TAG_VERSION="${{ steps.get_version.outputs.VERSION }}"
-        PKG_VERSION=$(python -c "import skill_seekers; print(skill_seekers.__version__)")
-        TOML_VERSION=$(grep -m1 '^version' pyproject.toml | sed 's/version *= *"\(.*\)"/\1/')
-        echo "Tag version:     $TAG_VERSION"
-        echo "Package version: $PKG_VERSION"
-        echo "TOML version:    $TOML_VERSION"
-        if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-          echo "::error::Version mismatch! Tag=$TAG_VERSION but package reports=$PKG_VERSION"
-          exit 1
-        fi
-        if [ "$TAG_VERSION" != "$TOML_VERSION" ]; then
-          echo "::error::Version mismatch! Tag=$TAG_VERSION but pyproject.toml has=$TOML_VERSION"
-          exit 1
-        fi
-        echo "✅ All versions match: $TAG_VERSION"
-
-    - name: Create Release Notes
-      id: release_notes
-      run: |
-        if [ -f CHANGELOG.md ]; then
-          # Extract changelog for this version (escape dots for exact match)
-          VERSION="${{ steps.get_version.outputs.VERSION }}"
-          ESCAPED_VERSION=$(echo "$VERSION" | sed 's/\./\\./g')
-          sed -n "/## \[${ESCAPED_VERSION}\]/,/## \[/p" CHANGELOG.md | sed '$d' > release_notes.md
-        fi
-        # Fallback if extraction produced empty file or CHANGELOG.md missing
-        if [ ! -s release_notes.md ]; then
-          echo "Release v${{ steps.get_version.outputs.VERSION }}" > release_notes.md
-        fi
-
-    - name: Check if release exists
-      id: check_release
-      run: |
-        if gh release view ${{ github.ref_name }} > /dev/null 2>&1; then
-          echo "exists=true" >> $GITHUB_OUTPUT
-        else
-          echo "exists=false" >> $GITHUB_OUTPUT
-        fi
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Create GitHub Release
-      if: steps.check_release.outputs.exists == 'false'
-      uses: softprops/action-gh-release@v1
+    - uses: actions/setup-node@v4.4.0
       with:
-        name: v${{ steps.get_version.outputs.VERSION }}
-        tag_name: ${{ github.ref_name }}
-        body_path: release_notes.md
-        draft: false
-        prerelease: false
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        node-version: '22'
 
-    - name: Skip Release Creation
-      if: steps.check_release.outputs.exists == 'true'
-      run: |
-        echo "ℹ️  Release ${{ github.ref_name }} already exists, skipping creation"
-        echo "View at: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
-
-    - name: Build Seeker HUD frontend
-      if: hashFiles('ui/package.json') != ''
-      uses: actions/setup-node@v4.4.0
-      with:
-        node-version: '20'
-
-    - name: Compile frontend into the package
-      if: hashFiles('ui/package.json') != ''
+    - name: Compile the HUD into the package
       working-directory: ui
       run: |
         npm ci
         npm run build
-        # Vite outputs to src/skill_seekers/web/dist (see ui/vite.config.ts),
-        # which is bundled into the wheel via [tool.setuptools.package-data].
         test -f ../src/skill_seekers/web/dist/index.html
 
-    - name: Build package
+    - name: Build and check distributions
       run: |
-        uv build
+        uv build --out-dir "$RUNNER_TEMP/release/dist"
+        uv publish --dry-run --trusted-publishing never \
+          "$RUNNER_TEMP/release/dist/"*.whl "$RUNNER_TEMP/release/dist/"*.tar.gz
 
-    - name: Publish to PyPI
-      env:
-        UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+    - name: Extract release notes
       run: |
-        uv publish --token $UV_PUBLISH_TOKEN
+        notes="$RUNNER_TEMP/release/release_notes.md"
+        if [ -f CHANGELOG.md ]; then
+          awk -v heading="[${GITHUB_REF_NAME#v}]" '
+            $1 == "##" { if (found) exit; found = ($2 == heading) }
+            found
+          ' CHANGELOG.md > "$notes"
+        fi
+        if [ ! -s "$notes" ]; then
+          echo "Release $GITHUB_REF_NAME" > "$notes"
+        fi
+
+    - name: Save the tested release files
+      id: bundle
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: release-files-${{ github.run_attempt }}
+        path: |
+          ${{ runner.temp }}/release/dist/*.whl
+          ${{ runner.temp }}/release/dist/*.tar.gz
+          ${{ runner.temp }}/release/release_notes.md
+        if-no-files-found: error
+        retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/skill-seekers/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    # Read only the reviewed pin at the triggering commit. The build job cannot
+    # supply its own publisher binary or requirements through the artifact.
+    - name: Install the pinned publisher
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh api -H 'Accept: application/vnd.github.raw+json' \
+          "repos/$GITHUB_REPOSITORY/contents/.github/requirements/uv.txt?ref=$GITHUB_SHA" \
+          > "$RUNNER_TEMP/uv.txt"
+        python3 -m venv "$RUNNER_TEMP/publisher"
+        "$RUNNER_TEMP/publisher/bin/python" -m pip install --isolated --no-cache-dir \
+          --force-reinstall --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/uv.txt"
+
+    - uses: actions/download-artifact@v8.0.2
+      with:
+        artifact-ids: ${{ needs.build.outputs.artifact_id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/release
+
+    - name: Publish with PyPI Trusted Publishing
+      run: |
+        "$RUNNER_TEMP/publisher/bin/uv" --no-config publish --trusted-publishing always \
+          "$RUNNER_TEMP/release/dist/"*.whl "$RUNNER_TEMP/release/dist/"*.tar.gz
+
+  github-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8.0.2
+      with:
+        artifact-ids: ${{ needs.build.outputs.artifact_id }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/release
+
+    - name: Create GitHub release if missing
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          echo "Release $GITHUB_REF_NAME already exists"
+        else
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/release/release_notes.md"
+        fi

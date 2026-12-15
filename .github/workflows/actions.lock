@@ -15,9 +15,10 @@ workflows:
         - 'actions/upload-artifact@v4.6.2'
     '.github/workflows/release.yml':
         - 'actions/checkout@v4.4.0'
+        - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-node@v4.4.0'
         - 'actions/setup-python@v5.6.0'
-        - 'softprops/action-gh-release@v1'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/scheduled-updates.yml':
         - 'actions/checkout@v4.4.0'
         - 'actions/setup-python@v5.6.0'
@@ -48,6 +49,11 @@ dependencies:
         commit: 'sha1-11d5960a326750d5838078e36cf38b85af677262'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/download-artifact@v8.0.2':
+        ref: 'v8.0.2'
+        commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        owner_id: 44036562
+        repo_id: 192626254
     'actions/setup-node@v4.4.0':
         ref: 'v4.4.0'
         commit: 'sha1-49933ea5288caeca8642d1e84afbd3f7d6820020'
@@ -61,6 +67,11 @@ dependencies:
     'actions/upload-artifact@v4.6.2':
         ref: 'v4.6.2'
         commit: 'sha1-ea165f8d65b6e75b540449e92b4886f43607fa02'
+        owner_id: 44036562
+        repo_id: 192625955
+    'actions/upload-artifact@v7.0.2':
+        ref: 'v7.0.2'
+        commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
     'codecov/codecov-action@v4.6.0':
@@ -88,8 +99,3 @@ dependencies:
         commit: 'sha1-885d1462b80bc1c1c7f0b00334ad271f09369c55'
         owner_id: 5429470
         repo_id: 288485773
-    'softprops/action-gh-release@v1':
-        ref: 'v1'
-        commit: 'sha1-de2c0eb89ae2a093876385947365aca7b0e5f844'
-        owner_id: 2242
-        repo_id: 204253808
