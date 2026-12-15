@@ -558,13 +558,30 @@ from [github/gh-actions-lock](https://github.com/github/gh-actions-lock/releases
 
 ## Release Process
 
-Releases are managed by maintainers:
+1. Update the version in `pyproject.toml`, the fallbacks in `src/skill_seekers/_version.py` and
+   the matching section in `CHANGELOG.md`. Merge the reviewed changes into main.
+2. Push a `v<version>` tag on the release commit. The tag must match both the package and `pyproject.toml`.
+3. Watch the Release workflow. Its read-only build runs the release tests, compiles the HUD, and checks
+   the wheel and source distribution. A separate job with no repository permissions downloads the
+   artifact by ID, installs the wheel and checks its version and HUD. Pull requests that change
+   the workflow, uv pin or version files run these checks without uploading to PyPI.
+4. The `pypi` job environment allows only `v*` tags. The publisher downloads the build artifact by ID
+   and installs a fresh, hash-checked uv wheel from the pin at the tagged commit. After PyPI accepts
+   the distributions, a separate job creates the GitHub release using the matching changelog section.
+5. Verify both releases before announcing them. If only the GitHub release job fails, rerun that job
+   while the artifact is available (seven days).
 
-1. Update version in relevant files
-2. Update CHANGELOG.md
-3. Create and push version tag
-4. GitHub Actions will create the release
-5. Announce on relevant channels
+### PyPI Trusted Publishing
+
+The upload requires a [PyPI Trusted Publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
+with owner `yusufkaraaslan`, repository `Skill_Seekers`, workflow `release.yml`, and environment `pypi`.
+PyPI verifies the GitHub Actions identity through OpenID Connect. If that check fails, the upload
+stops. Check all four publisher fields before retrying. After verifying the first trusted release,
+revoke the old API token on PyPI and remove the unused `PYPI_API_TOKEN` secret from GitHub.
+
+To update uv, refresh the version and reviewed SHA-256 hashes in `.github/requirements/uv.txt` together.
+Check the [PyPI release files](https://pypi.org/project/uv/#files) and test the install in a clean
+virtual environment with `python -m pip install --force-reinstall --only-binary=:all: --require-hashes -r .github/requirements/uv.txt`.
 
 ---
 
