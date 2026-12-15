@@ -13,13 +13,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4.4.0
+    - uses: actions/checkout@v7.0.1
       with:
         submodules: 'recursive'
         persist-credentials: false
 
     - name: Set up Python
-      uses: actions/setup-python@v5.6.0
+      uses: actions/setup-python@v7.1.0
       with:
         python-version: '3.10'
         cache: 'pip'
@@ -87,40 +87,24 @@ jobs:
           echo "Release v${{ steps.get_version.outputs.VERSION }}" > release_notes.md
         fi
 
-    - name: Check if release exists
-      id: check_release
+    - name: Create GitHub release if missing
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
       run: |
-        if gh release view ${{ github.ref_name }} > /dev/null 2>&1; then
-          echo "exists=true" >> $GITHUB_OUTPUT
+        if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          echo "Release $GITHUB_REF_NAME already exists"
         else
-          echo "exists=false" >> $GITHUB_OUTPUT
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file release_notes.md
         fi
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Create GitHub Release
-      if: steps.check_release.outputs.exists == 'false'
-      uses: softprops/action-gh-release@v1
-      with:
-        name: v${{ steps.get_version.outputs.VERSION }}
-        tag_name: ${{ github.ref_name }}
-        body_path: release_notes.md
-        draft: false
-        prerelease: false
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Skip Release Creation
-      if: steps.check_release.outputs.exists == 'true'
-      run: |
-        echo "ℹ️  Release ${{ github.ref_name }} already exists, skipping creation"
-        echo "View at: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
 
     - name: Build Seeker HUD frontend
       if: hashFiles('ui/package.json') != ''
-      uses: actions/setup-node@v4.4.0
+      uses: actions/setup-node@v7.2.0
       with:
-        node-version: '20'
+        node-version: '22'
+        package-manager-cache: false
 
     - name: Compile frontend into the package
       if: hashFiles('ui/package.json') != ''
