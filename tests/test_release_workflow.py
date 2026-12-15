@@ -22,8 +22,15 @@ def test_release_privileges_stay_out_of_builds_and_pull_requests():
     assert "secrets." not in str(build)
     assert "environment" not in build
 
+    verify = JOBS["verify"]
+    assert verify["needs"] == "build"
+    assert verify["permissions"] == {}
+    assert "secrets." not in str(verify)
+    assert "environment" not in verify
+    assert "if" not in verify
+
     publish = JOBS["publish"]
-    assert publish["needs"] == "build"
+    assert set(publish["needs"]) == {"build", "verify"}
     assert publish["environment"]["name"] == "pypi"
     assert publish["permissions"] == {"contents": "read"}
     release = JOBS["github-release"]
@@ -31,6 +38,7 @@ def test_release_privileges_stay_out_of_builds_and_pull_requests():
     assert release["permissions"] == {"contents": "write"}
     for job in (publish, release):
         assert job["if"] == "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    for job in (verify, publish, release):
         assert "actions/checkout" not in str(job)
         downloads = [
             step
