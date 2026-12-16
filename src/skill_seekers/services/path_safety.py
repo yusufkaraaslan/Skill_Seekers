@@ -10,6 +10,7 @@ applied once, not in four copies.
 from __future__ import annotations
 
 import re
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 # Allowlist, not a denylist: a leading letter or digit rules out ``.``, ``..``,
@@ -74,3 +75,11 @@ def resolve_config_output(destination: str | Path, config_name: str) -> Path:
     base = configs_directory()
     dest_dir = resolve_within(base, destination, label="destination")
     return resolve_within(base, dest_dir / f"{safe_name}.json", label="config file")
+
+
+def new_install_config_dir(config_name: str) -> TemporaryDirectory:
+    """Isolate an automatic download from project presets and concurrent installs."""
+    validate_path_segment(config_name, label="config name")
+    folder = configs_directory()
+    folder.mkdir(parents=True, exist_ok=True)
+    return TemporaryDirectory(dir=folder, prefix=".install-")

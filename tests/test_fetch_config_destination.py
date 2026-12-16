@@ -182,3 +182,47 @@ async def test_symlink_that_stays_inside_configs_is_allowed(fetch_tool, workspac
     assert saved.is_file()
     assert saved.resolve().is_relative_to(workspace["configs"].resolve())
     assert list(workspace["outside"].rglob("*.json")) == []
+
+
+@pytest.mark.parametrize("server", [name for name, _tool in _fetch_tools()])
+async def test_named_install_preserves_local_config(server, workspace, monkeypatch):
+    """A failed install must not replace a project preset with the downloaded file."""
+    import httpx
+    from skill_seekers.mcp.tools._common import TextContent
+    from skill_seekers.mcp.tools import packaging_tools, scraping_tools
+
+    if server == "legacy":
+        from skill_seekers.mcp import server_legacy as api
+
+        scrape = api
+    else:
+        api = packaging_tools
+        scrape = scraping_tools
+    local = workspace["configs"] / "example.json"
+    local.write_text('{"name":"local"}', encoding="utf-8")
+    observed = []
+
+    async def available(_self, url, **_kwargs):
+        data = (
+            {"name": "downloaded"}
+            if url.endswith(".json")
+            else {"download_url": "https://example.invalid/example.json"}
+        )
+        return httpx.Response(200, json=data, request=httpx.Request("GET", url))
+
+    async def stop_after_download(args):
+        config = Path(args["config_path"])
+        observed.append((config, json.loads(config.read_text(encoding="utf-8"))["name"]))
+        return [TextContent(type="text", text="❌ Stopped before scraping")]
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", available)
+    monkeypatch.setattr(scrape, "scrape_docs_tool", stop_after_download)
+    await api.install_skill_tool(
+        {"config_name": "example", "destination": "builds", "auto_upload": False}
+    )
+    assert json.loads(local.read_text(encoding="utf-8")) == {"name": "local"}
+    assert len(observed) == 1
+    path, name = observed[0]
+    assert name == "downloaded"
+    assert path.parent.parent == local.parent
+    assert not path.exists()

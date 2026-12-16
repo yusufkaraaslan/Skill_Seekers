@@ -37,6 +37,7 @@ Run with: pytest tests/test_install_skill.py tests/test_install_skill_e2e.py -v
 """
 
 import json
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -226,14 +227,14 @@ class TestInstallSkillE2E:
             patch("builtins.open", create=True) as mock_file_open,
             patch("os.environ.get") as mock_env,
         ):
-            # Mock fetch_config to return success
-            config_path = str(tmp_path / "configs" / "react.json")
-            mock_fetch.return_value = [
-                TextContent(
-                    type="text",
-                    text=f"✅ Config fetched successfully\n\nConfig saved to: {config_path}",
+
+            async def download(args):
+                (Path(args["destination"]) / "react.json").write_text(
+                    '{"name":"react"}', encoding="utf-8"
                 )
-            ]
+                return [TextContent(type="text", text="Downloaded successfully")]
+
+            mock_fetch.side_effect = download
 
             # Mock config file read
             mock_config = MagicMock()
