@@ -15,7 +15,7 @@ import logging
 import sys
 import time
 from collections import deque
-from urllib.parse import urljoin
+from urllib.parse import urldefrag, urljoin
 
 import requests
 from bs4 import BeautifulSoup
@@ -40,7 +40,7 @@ def _is_valid_url(
     """Return True if *url* passes include/exclude pattern filters."""
     # Same scope as DocToSkillConverter.is_valid_url. The base URL itself is
     # the default seed, and the scraper always starts there.
-    base_dir = get_crawl_url_prefix(base_url)
+    base_dir = get_crawl_url_prefix(base_url.partition("?")[0].partition("#")[0])
     if url != base_url and (base_dir is None or not url.startswith(base_dir)):
         return False
     if include_patterns and not any(p in url for p in include_patterns):
@@ -61,6 +61,8 @@ def discover_urls(
     depth: int = 2,
     max_pages: int = DEFAULTS["scraping"]["max_pages"],
     rate_limit: float = DEFAULTS["scraping"]["rate_limit"],
+    *,
+    incomplete: list[str] | None = None,
 ) -> set[str]:
     """BFS-crawl *seed_urls* and return all discovered internal URLs.
 
@@ -76,10 +78,12 @@ def discover_urls(
         depth: Maximum number of BFS hops from the seed pages.
         max_pages: Stop after discovering this many unique URLs.
         rate_limit: Seconds to wait between HTTP requests.
+        incomplete: Collect reasons the result cannot safely replace a saved list.
 
     Returns:
         Set of discovered absolute URLs (fragments stripped).
     """
+    errors = incomplete if incomplete is not None else []
     includes = include_patterns or []
     excludes = exclude_patterns or []
 
@@ -87,7 +91,7 @@ def discover_urls(
     # Queue entries are (url, current_depth)
     queue: deque[tuple[str, int]] = deque()
     for u in seed_urls:
-        u = sanitize_url(u)
+        u = sanitize_url(urldefrag(u).url)
         queue.append((u, 0))
 
     discovered: set[str] = set()
@@ -99,7 +103,17 @@ def discover_urls(
             continue
         visited.add(url)
 
-        if not _is_valid_url(url, base_url, includes, excludes):
+        # Explicit seeds can be versioned or provide navigation to included pages.
+        # Followed links always use the normal directory and pattern filters.
+        eligible = _is_valid_url(url, base_url, includes, excludes)
+        if cur_depth == 0:
+            seed_url = url.partition("?")[0]
+            seed_base = base_url.partition("?")[0].partition("#")[0]
+            if not _is_valid_url(seed_url, seed_base, [], []) or any(p in url for p in excludes):
+                errors.append(f"Starting URL outside the allowed scope: {url}")
+                continue
+            eligible = not includes or any(pattern in url for pattern in includes)
+        elif not eligible:
             continue
 
         logger.debug("  [depth %d] %s", cur_depth, url)
@@ -108,13 +122,14 @@ def discover_urls(
             headers = {"User-Agent": "Mozilla/5.0 (Skill-Seekers sync-config)"}
             resp = requests.get(url, headers=headers, timeout=15)
             resp.raise_for_status()
-        except Exception as e:
+        except (requests.RequestException, OSError) as e:
             logger.warning("  Could not fetch %s: %s", url, e)
+            if getattr(getattr(e, "response", None), "status_code", None) not in (404, 410):
+                errors.append(f"Fetch failed for {url}")
             continue
 
-        # Only mark as "discovered" after a successful fetch — 404s and
-        # other errors mean the page no longer exists on the live site.
-        discovered.add(url)
+        if eligible:
+            discovered.add(url)
 
         # Follow links if we haven't hit the depth limit
         if cur_depth < depth:
@@ -129,6 +144,8 @@ def discover_urls(
         if rate_limit > 0:
             time.sleep(rate_limit)
 
+    if any(pending not in visited for pending, _ in queue):
+        errors.append("Page limit reached with URLs still pending")
     return discovered
 
 
@@ -240,7 +257,8 @@ def sync_config(
     logger.info("  Rate limit:    %.1fs", effective_rate)
     logger.info("")
 
-    # Discover
+    # A failed request or an exhausted budget is not evidence of deletion.
+    incomplete: list[str] = []
     discovered = discover_urls(
         base_url=base_url,
         seed_urls=seed_urls,
@@ -249,7 +267,21 @@ def sync_config(
         depth=depth,
         max_pages=max_pages,
         rate_limit=effective_rate,
+        incomplete=incomplete,
     )
+    if not discovered and configured_urls:
+        incomplete.append("Discovery found no matching pages")
+    if incomplete:
+        message = f"Incomplete crawl. Kept the original configuration. {incomplete[0]}"
+        logger.error(message)
+        return {
+            "added": sorted(discovered - set(configured_urls)),
+            "removed": [],
+            "total_discovered": len(discovered),
+            "total_configured": len(configured_urls),
+            "applied": False,
+            "error": message,
+        }
 
     # Diff
     added, removed = diff_urls(discovered, configured_urls)
