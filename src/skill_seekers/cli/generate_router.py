@@ -1112,13 +1112,13 @@ GitHub issues related to this topic:
         # 1. GitHub Issues Reference
         if self.github_issues:
             issues_md = self._generate_github_issues_reference()
-            with open(references_dir / "github_issues.md", "w") as f:
+            with open(references_dir / "github_issues.md", "w", encoding="utf-8") as f:
                 f.write(issues_md)
 
         # 2. Getting Started Reference
         if self.github_docs and self.github_docs.get("readme"):
             getting_started_md = self._generate_getting_started_reference()
-            with open(references_dir / "getting_started.md", "w") as f:
+            with open(references_dir / "getting_started.md", "w", encoding="utf-8") as f:
                 f.write(getting_started_md)
 
     def generate(self, output_dir: Path = None) -> tuple[Path, Path]:
@@ -1133,7 +1133,7 @@ GitHub issues related to this topic:
         skill_path = output_dir.parent / f"output/{self.router_name}/SKILL.md"
         skill_path.parent.mkdir(parents=True, exist_ok=True)
 
-        with open(skill_path, "w") as f:
+        with open(skill_path, "w", encoding="utf-8") as f:
             f.write(skill_md)
 
         # NEW: Create references/ directory and generate reference files

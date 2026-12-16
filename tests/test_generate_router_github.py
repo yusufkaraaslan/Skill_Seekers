@@ -9,9 +9,45 @@ Tests the enhanced router generator that integrates GitHub insights:
 """
 
 import json
+import os
+import subprocess
+import sys
 
 from skill_seekers.cli.generate_router import RouterGenerator
 from skill_seekers.cli.github_fetcher import CodeStream, DocsStream, InsightsStream, ThreeStreamData
+
+
+class TestRouterFilesEncoding:
+    """SKILL.md holds a star emoji, and the references what the repository holds."""
+
+    def test_generated_files_are_utf8_whatever_the_locale(self, tmp_path):
+        config_dir = tmp_path / "configs"
+        config_dir.mkdir()
+        config = config_dir / "demo-auth.json"
+        config.write_text(json.dumps({"name": "demo-auth", "description": "Auth", "base_url": ""}))
+        code = (
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from skill_seekers.cli.generate_router import RouterGenerator\n"
+            "from skill_seekers.cli.github_fetcher import (\n"
+            "    CodeStream, DocsStream, InsightsStream, ThreeStreamData)\n"
+            "issue = {'title': 'Auth ' + chr(0x2728), 'number': 1, 'state': 'open', 'comments': 1,\n"
+            "         'labels': ['auth']}\n"
+            "streams = ThreeStreamData(\n"
+            "    CodeStream(directory=Path('.'), files=[]),\n"
+            "    DocsStream(readme='# Demo ' + chr(0x2728), contributing=None, docs_files=[]),\n"
+            "    InsightsStream(metadata={'stars': 1, 'language': 'Python', 'description': 'd'},\n"
+            "                   common_problems=[issue], known_solutions=[], top_labels=[]))\n"
+            "RouterGenerator([sys.argv[1]], router_name='demo', github_streams=streams).generate()\n"
+        )
+        env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+        subprocess.run([sys.executable, "-c", code, str(config)], env=env, check=True, timeout=120)
+
+        skill = tmp_path / "output" / "demo"
+        references = skill / "references"
+        assert "\u2b50" in (skill / "SKILL.md").read_text(encoding="utf-8")
+        assert "\u2728" in (references / "github_issues.md").read_text(encoding="utf-8")
+        assert "\u2728" in (references / "getting_started.md").read_text(encoding="utf-8")
 
 
 class TestRouterGeneratorBasic:
