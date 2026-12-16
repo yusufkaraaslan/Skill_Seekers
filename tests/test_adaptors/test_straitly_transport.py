@@ -159,3 +159,18 @@ async def test_packaged_model_reaches_opt_in_straitly_validation(
     request, body = requests[0]
     assert str(request.url) == "https://api.straitly.ai/v1/chat/completions"
     assert body["model"] == "example/selected"
+
+
+async def test_fastmcp_enhancement_uses_selected_gateway_model(skill_dir, straitly_http):
+    """An agent can choose its API model without changing the server environment."""
+    pytest.importorskip("mcp")
+    from skill_seekers.mcp import server_fastmcp
+
+    result = await server_fastmcp.enhance_skill(
+        str(skill_dir), mode="api", target="straitly", model="example/agent-selected"
+    )
+    assert "❌" not in result
+    requests, _ = straitly_http
+    assert len(requests) == 1
+    assert requests[0][1]["model"] == "example/agent-selected"
+    assert (skill_dir / "SKILL.md").read_text(encoding="utf-8") == "# Enhanced instructions"

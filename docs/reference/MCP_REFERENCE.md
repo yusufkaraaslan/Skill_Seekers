@@ -355,35 +355,15 @@ upload_skill(skill_zip="output/react.zip", target="claude")
 
 #### enhance_skill
 
-AI-powered enhancement of SKILL.md.
+Pass `skill_dir` for the folder containing `SKILL.md`. The default `mode="local"` uses a local coding agent, even when a provider is configured. With `mode="api"`, the provider receives instructions and reference material. Set `target` explicitly for `teamorouter`, `straitly` or `litellm` and use `model` to override the gateway default. Use server-side credentials where possible. LiteLLM can use the routed provider's credentials.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `skill_directory` | string | Yes | Path to skill directory |
-| `mode` | string | No | API or LOCAL (default: auto) |
-| `workflow` | string | No | Workflow preset name |
-
-**Returns:** Enhancement result
-
-```json
-{
-  "success": true,
-  "mode": "LOCAL",
-  "skill_md_lines": 450
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Enhance the React skill"
-"Enhance with security-focus workflow"
-"Run enhancement in API mode"
+enhance_skill(skill_dir="output/react")
+enhance_skill(skill_dir="output/react", mode="api", target="straitly")
+enhance_skill(skill_dir="output/react", mode="api", target="litellm", model="vertex_ai/gemini-2.5-flash")
 ```
 
----
+The tool returns a text report. Review the updated `SKILL.md` before sharing or publishing it.
 
 #### install_skill
 

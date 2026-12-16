@@ -89,7 +89,6 @@ async def upload_skill_tool(args: dict) -> list[TextContent]:
         args: Dictionary with:
             - skill_zip (str): Path to skill package (.zip or .tar.gz)
             - target (str): Target platform (default: 'auto')
-                           Options: 'auto', 'claude', 'gemini', 'openai'
                            Note: 'markdown' does not support upload
             - api_key (str, optional): API key (uses env var if not provided)
 
@@ -119,18 +118,15 @@ async def upload_skill_tool(args: dict) -> list[TextContent]:
         return [
             TextContent(
                 type="text",
-                text=f"❌ Invalid platform: {str(e)}\n\nSupported platforms: claude, gemini, openai",
+                text=f"❌ Invalid platform: {str(e)}",
             )
         ]
 
     # Check if upload is supported
-    if target == "markdown":
-        return [
-            TextContent(
-                type="text",
-                text="❌ Markdown export does not support upload. Use the packaged file manually.",
-            )
-        ]
+    if not adaptor.supports_upload():
+        return text_response(
+            f"❌ {adaptor.PLATFORM_NAME} export does not support upload. Use the packaged file manually."
+        )
 
     # Run upload_skill.main() in-process with the same argv the subprocess got
     argv = [skill_zip, "--target", target]
@@ -139,12 +135,8 @@ async def upload_skill_tool(args: dict) -> list[TextContent]:
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    # Advisory only (output text); the in-process call is unbounded
-    timeout = 300
-
     operation = "Validating instructions with" if adaptor.VALIDATION_ONLY else "Uploading skill to"
     progress_msg = f"📤 {operation} {adaptor.PLATFORM_NAME}...\n"
-    progress_msg += f"⏱️ Maximum time: {timeout // 60} minutes\n\n"
 
     from skill_seekers.cli import upload_skill
 
@@ -159,11 +151,11 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
         args: Dictionary with:
             - skill_dir (str): Path to skill directory
             - target (str): Target platform (default: 'auto')
-                           Options: 'auto', 'claude', 'gemini', 'openai'
                            Note: 'markdown' does not support enhancement
+            - model (str, optional): Gateway model override for API enhancement
             - mode (str): Enhancement mode (default: 'local')
                          'local': Uses AI coding agent (no API key)
-                         'api': Uses platform API (requires API key)
+                         'api': Uses provider credentials
             - api_key (str, optional): API key for 'api' mode
 
     Returns:
@@ -196,12 +188,13 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
 
     # Get platform adaptor
     try:
-        adaptor = get_adaptor(target)
+        model = args.get("model") if mode == "api" else None
+        adaptor = get_adaptor(target, {"custom_model": model}) if model else get_adaptor(target)
     except ValueError as e:
         return [
             TextContent(
                 type="text",
-                text=f"❌ Invalid platform: {str(e)}\n\nSupported platforms: claude, gemini, openai",
+                text=f"❌ Invalid platform: {str(e)}",
             )
         ]
 
@@ -351,7 +344,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         return [
             TextContent(
                 type="text",
-                text=f"❌ Error: {str(e)}\n\nSupported platforms: claude, gemini, openai, markdown",
+                text=f"❌ Error: {str(e)}",
             )
         ]
 
