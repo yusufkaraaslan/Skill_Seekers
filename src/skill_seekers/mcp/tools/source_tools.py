@@ -66,7 +66,8 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
     Args:
         args: Dictionary containing:
             - config_name: Name of config to download (optional for API list mode)
-            - destination: Directory to save config file (default: "configs")
+            - destination: Directory inside configs/ (default: "configs"). Paths that
+              resolve outside that directory are rejected.
             - list_available: List all available configs from API (default: false)
             - category: Filter configs by category when listing (optional)
             - git_url: Git repository URL (enables git mode)
@@ -79,7 +80,7 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
         List of TextContent with fetch results or config list
     """
     from skill_seekers.services.git_repo import GitConfigRepo
-    from skill_seekers.services.path_safety import validate_path_segment
+    from skill_seekers.services.path_safety import resolve_config_output, validate_path_segment
     from skill_seekers.services.source_manager import SourceManager
 
     config_name = args.get("config_name")
@@ -101,6 +102,22 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
             validate_path_segment(config_name, label="config name")
         except ValueError as e:
             return [TextContent(type="text", text=f"❌ {e}")]
+
+    # destination and the written filename both become filesystem paths.
+    # Reject escapes before any fetch so a bad destination never creates
+    # directories or writes JSON (#496, CWE-22).
+    output_path = None
+    if config_name and (source_name or git_url or not list_available):
+        try:
+            output_path = resolve_config_output(destination, config_name)
+        except ValueError as e:
+            return [TextContent(type="text", text=f"❌ {e}")]
+
+    def _config_file() -> Path:
+        if output_path is None:
+            raise RuntimeError("config destination was not resolved")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        return output_path
 
     try:
         # MODE 1: Named Source (highest priority)
@@ -151,10 +168,8 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
             except ValueError as e:
                 return [TextContent(type="text", text=f"❌ {str(e)}")]
 
-            # Save to destination
-            dest_path = Path(destination)
-            dest_path.mkdir(parents=True, exist_ok=True)
-            config_file = dest_path / f"{config_name}.json"
+            # Save inside the configs directory. output_path was resolved above.
+            config_file = _config_file()
 
             with open(config_file, "w") as f:
                 json.dump(config_data, f, indent=2)
@@ -212,10 +227,8 @@ Next steps:
             except ValueError as e:
                 return [TextContent(type="text", text=f"❌ {str(e)}")]
 
-            # Save to destination
-            dest_path = Path(destination)
-            dest_path.mkdir(parents=True, exist_ok=True)
-            config_file = dest_path / f"{config_name}.json"
+            # Save inside the configs directory. output_path was resolved above.
+            config_file = _config_file()
 
             with open(config_file, "w") as f:
                 json.dump(config_data, f, indent=2)
@@ -328,10 +341,8 @@ Next steps:
                 download_response.raise_for_status()
                 config_data = download_response.json()
 
-                # Save to destination
-                dest_path = Path(destination)
-                dest_path.mkdir(parents=True, exist_ok=True)
-                config_file = dest_path / f"{config_name}.json"
+                # Save inside the configs directory. output_path was resolved above.
+                config_file = _config_file()
 
                 with open(config_file, "w") as f:
                     json.dump(config_data, f, indent=2)

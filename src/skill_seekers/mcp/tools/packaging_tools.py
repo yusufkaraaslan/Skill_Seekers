@@ -467,9 +467,10 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             output_lines.append("")
 
             if not dry_run:
-                # Call fetch_config_tool directly
+                # Config JSON stays in configs/. `destination` is the skill output
+                # directory and is not a fetch_config write target (#496).
                 fetch_result = await fetch_config_tool(
-                    {"config_name": config_name, "destination": destination}
+                    {"config_name": config_name, "destination": "configs"}
                 )
 
                 # Parse result to extract config path
@@ -494,7 +495,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                 workflow_state["phases_completed"].append("fetch_config")
             else:
                 output_lines.append("  [DRY RUN] Would fetch config from API")
-                workflow_state["config_path"] = f"{destination}/{config_name}.json"
+                workflow_state["config_path"] = f"configs/{config_name}.json"
 
             output_lines.append("")
 

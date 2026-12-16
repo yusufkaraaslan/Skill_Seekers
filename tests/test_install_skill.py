@@ -188,6 +188,9 @@ class TestInstallSkillPhaseOrchestration:
         # Run the workflow
         result = await install_skill_tool({"config_name": "react", "auto_upload": True})
 
+        # Skill output stays caller-chosen; the config JSON stays in configs/ (#496).
+        assert mock_fetch.call_args[0][0]["destination"] == "configs"
+
         output = result[0].text
 
         # Verify all phases executed

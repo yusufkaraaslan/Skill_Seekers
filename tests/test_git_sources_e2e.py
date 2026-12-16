@@ -754,7 +754,7 @@ class TestMCPToolsE2E:
         assert "removed" in remove_result[0].text.lower()
 
     @pytest.mark.asyncio
-    async def test_mcp_fetch_config_git_url_mode_e2e(self, temp_dirs, temp_git_repo):
+    async def test_mcp_fetch_config_git_url_mode_e2e(self, temp_dirs, temp_git_repo, monkeypatch):
         """
         MCP E2E Test 2: fetch_config with direct git URL
         """
@@ -764,9 +764,11 @@ class TestMCPToolsE2E:
         repo_dir, repo = temp_git_repo
         git_url = f"file://{repo_dir}"
 
-        # Create destination directory
+        # Create destination directory. cwd must be config_dir so this absolute
+        # path resolves inside the configs directory (#496).
         dest_dir = Path(config_dir) / "configs"
         dest_dir.mkdir(parents=True, exist_ok=True)
+        monkeypatch.chdir(config_dir)
 
         result = await fetch_config_tool(
             {
@@ -791,7 +793,7 @@ class TestMCPToolsE2E:
         assert config_data["name"] == "test-framework"
 
     @pytest.mark.asyncio
-    async def test_mcp_fetch_config_source_mode_e2e(self, temp_dirs, temp_git_repo):
+    async def test_mcp_fetch_config_source_mode_e2e(self, temp_dirs, temp_git_repo, monkeypatch):
         """
         MCP E2E Test 3: fetch_config with registered source
         """
@@ -806,9 +808,11 @@ class TestMCPToolsE2E:
             {"name": "test-source", "git_url": git_url, "source_type": "custom", "branch": "master"}
         )
 
-        # Fetch via source name
+        # Fetch via source name. cwd must be config_dir so this absolute path
+        # resolves inside the configs directory (#496).
         dest_dir = Path(config_dir) / "configs"
         dest_dir.mkdir(parents=True, exist_ok=True)
+        monkeypatch.chdir(config_dir)
 
         result = await fetch_config_tool(
             {"config_name": "test-framework", "source": "test-source", "destination": str(dest_dir)}
@@ -823,7 +827,7 @@ class TestMCPToolsE2E:
         assert saved_config.exists()
 
     @pytest.mark.asyncio
-    async def test_mcp_error_handling_e2e(self, temp_dirs, temp_git_repo):
+    async def test_mcp_error_handling_e2e(self, temp_dirs, temp_git_repo, monkeypatch):
         """
         MCP E2E Test 4: Error handling across all tools
         """
@@ -851,9 +855,11 @@ class TestMCPToolsE2E:
         result = await remove_config_source_tool({"name": "non-existent"})
         assert "❌" in result[0].text or "not found" in result[0].text.lower()
 
-        # Test 4: Fetch config from non-existent source
+        # Test 4: Fetch config from non-existent source. cwd must be config_dir
+        # so the destination stays inside configs/ and the source error is reached.
         dest_dir = Path(config_dir) / "configs"
         dest_dir.mkdir(parents=True, exist_ok=True)
+        monkeypatch.chdir(config_dir)
 
         result = await fetch_config_tool(
             {"config_name": "test", "source": "non-existent-source", "destination": str(dest_dir)}

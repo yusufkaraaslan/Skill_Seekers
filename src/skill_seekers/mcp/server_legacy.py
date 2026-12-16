@@ -402,7 +402,7 @@ async def list_tools() -> list[Tool]:
                     },
                     "destination": {
                         "type": "string",
-                        "description": "Directory to save the config file (default: 'configs/')",
+                        "description": "Directory inside configs/ to save the config file (default: 'configs/'). Paths that resolve outside configs/ are rejected.",
                         "default": "configs",
                     },
                     "list_available": {
@@ -1187,7 +1187,7 @@ async def scrape_github_tool(args: dict) -> list[TextContent]:
 async def fetch_config_tool(args: dict) -> list[TextContent]:
     """Fetch config from API, git URL, or named source"""
     from skill_seekers.services.git_repo import GitConfigRepo
-    from skill_seekers.services.path_safety import validate_path_segment
+    from skill_seekers.services.path_safety import resolve_config_output, validate_path_segment
     from skill_seekers.services.source_manager import SourceManager
 
     config_name = args.get("config_name")
@@ -1209,6 +1209,22 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
             validate_path_segment(config_name, label="config name")
         except ValueError as e:
             return [TextContent(type="text", text=f"❌ {e}")]
+
+    # destination and the written filename both become filesystem paths.
+    # Reject escapes before any fetch so a bad destination never creates
+    # directories or writes JSON (#496, CWE-22).
+    output_path = None
+    if config_name and (source_name or git_url or not list_available):
+        try:
+            output_path = resolve_config_output(destination, config_name)
+        except ValueError as e:
+            return [TextContent(type="text", text=f"❌ {e}")]
+
+    def _config_file() -> Path:
+        if output_path is None:
+            raise RuntimeError("config destination was not resolved")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        return output_path
 
     try:
         # MODE 1: Named Source (highest priority)
@@ -1259,10 +1275,8 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
             except ValueError as e:
                 return [TextContent(type="text", text=f"❌ {str(e)}")]
 
-            # Save to destination
-            dest_path = Path(destination)
-            dest_path.mkdir(parents=True, exist_ok=True)
-            config_file = dest_path / f"{config_name}.json"
+            # Save inside the configs directory. output_path was resolved above.
+            config_file = _config_file()
 
             with open(config_file, "w") as f:
                 json.dump(config_data, f, indent=2)
@@ -1320,10 +1334,8 @@ Next steps:
             except ValueError as e:
                 return [TextContent(type="text", text=f"❌ {str(e)}")]
 
-            # Save to destination
-            dest_path = Path(destination)
-            dest_path.mkdir(parents=True, exist_ok=True)
-            config_file = dest_path / f"{config_name}.json"
+            # Save inside the configs directory. output_path was resolved above.
+            config_file = _config_file()
 
             with open(config_file, "w") as f:
                 json.dump(config_data, f, indent=2)
@@ -1436,10 +1448,8 @@ Next steps:
                 download_response.raise_for_status()
                 config_data = download_response.json()
 
-                # Save to destination
-                dest_path = Path(destination)
-                dest_path.mkdir(parents=True, exist_ok=True)
-                config_file = dest_path / f"{config_name}.json"
+                # Save inside the configs directory. output_path was resolved above.
+                config_file = _config_file()
 
                 with open(config_file, "w") as f:
                     json.dump(config_data, f, indent=2)
@@ -1563,9 +1573,10 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             output_lines.append("")
 
             if not dry_run:
-                # Call fetch_config_tool directly
+                # Config JSON stays in configs/. `destination` is the skill output
+                # directory and is not a fetch_config write target (#496).
                 fetch_result = await fetch_config_tool(
-                    {"config_name": config_name, "destination": destination}
+                    {"config_name": config_name, "destination": "configs"}
                 )
 
                 # Parse result to extract config path
@@ -1590,7 +1601,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                 workflow_state["phases_completed"].append("fetch_config")
             else:
                 output_lines.append("  [DRY RUN] Would fetch config from API")
-                workflow_state["config_path"] = f"{destination}/{config_name}.json"
+                workflow_state["config_path"] = f"configs/{config_name}.json"
 
             output_lines.append("")
 
