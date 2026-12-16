@@ -10,10 +10,11 @@ MINIMAX_DEFAULT_MODEL = MINIMAX_MODEL_IDS[0]
 # Keep the existing media workflows on M3 independently of the text default.
 MINIMAX_IMAGE_MODEL = "MiniMax-M3"
 
-# Video input (OpenAI-compatible ``video_url`` parts) is M3-only; base64 or URL
-# videos are capped at 50 MB by the API. M3 accepts explicit ``adaptive`` or
-# ``disabled`` thinking; Flash accepts only ``adaptive``.
-MINIMAX_VIDEO_MODELS = ("MiniMax-M3",)
+# Models supported by the inline video encoder for each API protocol.
+MINIMAX_VIDEO_MODELS = {
+    "openai": ("MiniMax-M3", "MiniMax-M4"),
+    "anthropic": ("MiniMax-M4",),
+}
 MINIMAX_VIDEO_MAX_BYTES = 50 * 1024 * 1024
 MINIMAX_THINKING_MODES = ("adaptive", "disabled")
 

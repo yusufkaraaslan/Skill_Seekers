@@ -67,8 +67,10 @@ it on your workload before selecting it persistently.
 Image OCR and unpinned image/video calls retain MiniMax-M3. Explicit model
 arguments and environment overrides still take precedence.
 
-Video input (`AgentClient.call_with_video()`) is available for MiniMax-M3 over
-the OpenAI-compatible protocol: MP4, AVI, MOV or MKV, up to 50 MB inline.
+For inline video, select `MiniMax-M4` with either the OpenAI-compatible or
+Anthropic-compatible protocol. The default `MiniMax-M3` uses the OpenAI-compatible
+protocol for video. `AgentClient.call_with_video()` accepts MP4, AVI, MOV or MKV
+clips up to 50 MB.
 
 Choose the region and protocol that match your account:
 
