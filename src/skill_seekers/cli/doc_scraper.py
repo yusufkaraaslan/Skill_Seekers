@@ -19,6 +19,7 @@ import re
 import sys
 import time
 from collections import defaultdict, deque
+from contextlib import suppress
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Optional
@@ -26,6 +27,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 import httpx
 import requests
+from bs4.element import Comment, NavigableString
 
 from skill_seekers.cli.config_fetcher import (
     get_last_searched_paths,
@@ -549,17 +551,19 @@ class DocToSkillConverter(SkillConverter):
             if any(id(parent) in consumed for parent in elem.parents):
                 continue
             if not is_code and elem.name in {"ul", "ol", "table"}:
-                # A list or table that holds a code block is left to the walk
-                # below, so its code still becomes a code block.
-                if any(id(child) in code_ids for child in elem.find_all(True)):
-                    continue
                 consumed.add(id(elem))
-                if elem.name == "table":
-                    text = self._table_markdown(elem)
+                if any(id(child) in code_ids for child in elem.find_all(True)):
+                    # A fenced block cannot live in a Markdown table cell. Keep row
+                    # text and code in source order instead of dropping the whole row.
+                    for part in self._mixed_body(elem, code_ids):
+                        add_block(part)
                 else:
-                    text = self._list_markdown(elem)
-                if text:
-                    add_block({"type": "text", "text": text})
+                    table = elem.name == "table"
+                    text = self._table_markdown(elem) if table else self._list_markdown(elem)
+                    if text:
+                        add_block(
+                            {"type": "text", "text": text, "format": "table" if table else "list"}
+                        )
                 continue
             if not is_code:
                 if elem.name == "p":
@@ -574,17 +578,8 @@ class DocToSkillConverter(SkillConverter):
             # A configured code selector takes precedence over paragraph handling.
             # Consume its subtree once, including any nested paragraphs or code tags.
             consumed.add(id(elem))
-            code = elem.get_text().strip()
-            if len(code) > 10:
-                # Prefer the code child's language class, then its parent pre class.
-                language_elem = (elem.find("code") or elem) if elem.name == "pre" else elem
-                add_block(
-                    {
-                        "type": "code",
-                        "language": self.detect_language(language_elem, code),
-                        "code": code,
-                    }
-                )
+            if block := self._code_block(elem):
+                add_block(block)
 
         page["body_blocks"] = blocks
         page["code_samples"] = [
@@ -592,18 +587,80 @@ class DocToSkillConverter(SkillConverter):
         ]
         page["content"] = "\n\n".join(b["text"] for b in blocks if b["type"] == "text")
 
+    def _code_block(self, elem: Any, *, minimum: int = 11) -> dict | None:
+        """Read a configured code element exactly once."""
+        code = elem.get_text().strip()
+        if len(code) < minimum:
+            return None
+        language_elem = (elem.find("code") or elem) if elem.name == "pre" else elem
+        return {"type": "code", "language": self.detect_language(language_elem, code), "code": code}
+
+    @staticmethod
+    def _list_markers(elem: Any) -> dict[int, str]:
+        """Respect HTML ordered list numbering, including individual overrides."""
+        items = elem.find_all("li", recursive=False)
+        step = -1 if elem.has_attr("reversed") else 1
+        number = len(items) if step < 0 else 1
+        markers = {}
+        for index, item in enumerate(items):
+            value = item.get("value", elem.get("start") if not index else None)
+            if value is not None:
+                with suppress(TypeError, ValueError):
+                    number = int(value)
+            markers[id(item)] = f"{number}." if elem.name == "ol" else "-"
+            number += step
+        return markers
+
+    def _mixed_body(self, container: Any, code_ids: set[int]) -> list[dict]:
+        """Keep prose and examples interleaved for lists and tables containing code."""
+        blocks = []
+        parts = []
+        markers = self._list_markers(container) if container.name != "table" else {}
+        marker = ""
+        kind = "table" if container.name == "table" else "list"
+
+        def flush() -> None:
+            nonlocal marker
+            text = self.clean_text("".join(parts))
+            if text:
+                blocks.append({"type": "text", "text": f"{marker}{text}", "format": kind})
+                marker = ""
+            parts.clear()
+
+        for child in container.descendants:
+            if any(id(parent) in code_ids for parent in child.parents):
+                continue
+            if id(child) in code_ids:
+                flush()
+                if code := self._code_block(child, minimum=1):
+                    blocks.append(code)
+                marker = ""
+            elif isinstance(child, NavigableString):
+                if not isinstance(child, Comment):
+                    parts.append(str(child))
+            elif child.name in {"ol", "ul"}:
+                markers.update(self._list_markers(child))
+            elif child.name in {"li", "tr"}:
+                flush()
+                marker = markers[id(child)] + " " if id(child) in markers else ""
+            elif child.name in {"p", "br", "td", "th"}:
+                parts.append(" ")
+        flush()
+        return blocks
+
     def _list_markdown(self, list_elem: Any, depth: int = 0) -> str:
         """Render a ``<ul>``/``<ol>`` as a Markdown list, nested lists indented."""
         lines: list[str] = []
         items = list_elem.find_all("li", recursive=False)
-        for number, item in enumerate(items, 1):
+        markers = self._list_markers(list_elem)
+        for item in items:
             nested = [sub for sub in item.find_all(["ul", "ol"]) if sub.find_parent("li") is item]
             own = deepcopy(item)
             for sub in own.find_all(["ul", "ol"]):
                 sub.decompose()
-            text = self.clean_text(own.get_text())
+            text = self.clean_text(own.get_text(" "))
             if text:
-                marker = f"{number}." if list_elem.name == "ol" else "-"
+                marker = markers[id(item)]
                 lines.append(f"{'  ' * depth}{marker} {text}")
             for sub in nested:
                 sub_text = self._list_markdown(sub, depth + 1)
@@ -618,7 +675,7 @@ class DocToSkillConverter(SkillConverter):
             if tr.find_parent("table") is not table:
                 continue
             cells = [
-                self.clean_text(cell.get_text()).replace("|", "\\|")
+                self.clean_text(cell.get_text(" ")).replace("|", "\\|")
                 for cell in tr.find_all(["th", "td"], recursive=False)
             ]
             if any(cells):
@@ -1013,8 +1070,12 @@ class DocToSkillConverter(SkillConverter):
 
     def save_page(self, page: dict[str, Any]) -> None:
         """Save page data (skip pages with empty content)"""
-        # Skip pages with empty or very short content
-        if not page.get("content") or len(page.get("content", "")) < 50:
+        # A single option or code example may be the entire answer on an API page.
+        structured = any(
+            block.get("format") in {"table", "list"} or block.get("type") == "code"
+            for block in page.get("body_blocks", [])
+        )
+        if len(page.get("content") or "") < 50 and not structured:
             self.pages_skipped += 1
             logger.debug("Skipping page with empty/short content: %s", page.get("url", "unknown"))
             return
