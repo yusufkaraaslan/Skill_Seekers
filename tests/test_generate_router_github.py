@@ -24,7 +24,13 @@ class TestRouterFilesEncoding:
         config_dir = tmp_path / "configs"
         config_dir.mkdir()
         config = config_dir / "demo-auth.json"
-        config.write_text(json.dumps({"name": "demo-auth", "description": "Auth", "base_url": ""}))
+        config.write_text(
+            json.dumps(
+                {"name": "demo-auth", "description": "Yükleme rehberi", "base_url": ""},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
         code = (
             "import sys\n"
             "from pathlib import Path\n"

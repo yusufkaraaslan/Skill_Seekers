@@ -78,7 +78,7 @@ class RouterGenerator:
     def load_config(self, path: Path) -> dict[str, Any]:
         """Load a config file"""
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
             print(f"❌ Error loading {path}: {e}")
@@ -1145,7 +1145,7 @@ GitHub issues related to this topic:
         router_config = self.create_router_config()
         config_path = output_dir / f"{self.router_name}.json"
 
-        with open(config_path, "w") as f:
+        with open(config_path, "w", encoding="utf-8") as f:
             json.dump(router_config, f, indent=2)
 
         return config_path, skill_path
