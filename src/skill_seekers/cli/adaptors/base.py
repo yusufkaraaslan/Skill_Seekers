@@ -332,19 +332,9 @@ class SkillAdaptor(ABC):
         Returns:
             SKILL.md content without YAML frontmatter
         """
-        skill_md_path = skill_dir / "SKILL.md"
-        if not skill_md_path.exists():
-            return ""
-
-        content = skill_md_path.read_text(encoding="utf-8")
-
-        # Strip YAML frontmatter if present
-        if content.startswith("---"):
-            parts = content.split("---", 2)
-            if len(parts) >= 3:
-                return parts[2].strip()
-
-        return content
+        content = self._read_skill_md(skill_dir)
+        header, body = split_frontmatter(content)
+        return body.strip() if header is not None else content
 
     def _extract_quick_reference(self, skill_dir: Path) -> str:
         """

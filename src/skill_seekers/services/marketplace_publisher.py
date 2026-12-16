@@ -11,8 +11,7 @@ import os
 import shutil
 from pathlib import Path
 
-import yaml
-
+from skill_seekers.cli.skill_markdown import read_frontmatter
 from skill_seekers.services.marketplace_manager import MarketplaceManager
 
 logger = logging.getLogger(__name__)
@@ -226,18 +225,7 @@ class MarketplacePublisher:
 
     def _read_frontmatter(self, skill_md_path: Path) -> dict:
         """Parse YAML frontmatter from SKILL.md."""
-        content = skill_md_path.read_text(encoding="utf-8")
-        if not content.startswith("---"):
-            return {}
-
-        parts = content.split("---", 2)
-        if len(parts) < 3:
-            return {}
-
-        try:
-            return yaml.safe_load(parts[1]) or {}
-        except yaml.YAMLError:
-            return {}
+        return read_frontmatter(skill_md_path.read_text(encoding="utf-8"))
 
     def _copy_skill_to_plugin(self, skill_dir: Path, plugin_dir: Path, skill_name: str) -> None:
         """Copy skill files into plugin directory structure."""

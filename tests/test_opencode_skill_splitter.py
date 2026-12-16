@@ -56,7 +56,7 @@ class TestOpenCodeSkillSplitter(unittest.TestCase):
 
     def test_extract_sections_strips_frontmatter(self):
         with tempfile.TemporaryDirectory() as tmp:
-            content = "---\nname: test\n---\n\n## Section A\n\nContent A"
+            content = "---\nname: test\ndescription: left---right\n---\n\n## Section A\n\nContent A"
             skill_dir = self._create_skill(tmp, content=content)
             splitter = OpenCodeSkillSplitter(skill_dir)
             sections = splitter._extract_sections(content)
@@ -161,7 +161,7 @@ class TestOpenCodeSkillConverter(unittest.TestCase):
             skill_dir = Path(tmp) / "my-skill"
             skill_dir.mkdir()
             (skill_dir / "SKILL.md").write_text(
-                "---\nname: my-skill\ndescription: Test skill\nversion: 2.0.0\n---\n\n# Content\n\nHello"
+                "---\nname: my-skill\ndescription: Test---skill\nversion: 2.0.0\n---\n\n# Content\n\nHello"
             )
             refs = skill_dir / "references"
             refs.mkdir()
@@ -170,9 +170,9 @@ class TestOpenCodeSkillConverter(unittest.TestCase):
             data = OpenCodeSkillConverter.import_opencode_skill(skill_dir)
 
             self.assertEqual(data["name"], "my-skill")
-            self.assertEqual(data["description"], "Test skill")
+            self.assertEqual(data["description"], "Test---skill")
             self.assertEqual(data["version"], "2.0.0")
-            self.assertIn("# Content", data["content"])
+            self.assertEqual(data["content"], "# Content\n\nHello")
             self.assertIn("guide.md", data["references"])
             self.assertEqual(data["source_format"], "opencode")
 

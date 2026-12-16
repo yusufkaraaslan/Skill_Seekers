@@ -125,6 +125,17 @@ class TestReadFrontmatter:
         assert fm["name"] == "test-skill"
         assert fm["description"] == "A test skill for unit testing."
 
+    def test_read_frontmatter_keeps_fields_after_inline_dashes(self, tmp_path):
+        skill_md = tmp_path / "SKILL.md"
+        skill_md.write_text(
+            "---\ndescription: left---right\nversion: 2.4.6\n---\n# Body\n", encoding="utf-8"
+        )
+        publisher = MarketplacePublisher.__new__(MarketplacePublisher)
+        assert publisher._read_frontmatter(skill_md) == {
+            "description": "left---right",
+            "version": "2.4.6",
+        }
+
     def test_read_frontmatter_no_frontmatter(self, skill_dir_no_frontmatter):
         publisher = MarketplacePublisher.__new__(MarketplacePublisher)
         fm = publisher._read_frontmatter(skill_dir_no_frontmatter / "SKILL.md")
