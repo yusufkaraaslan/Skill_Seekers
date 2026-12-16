@@ -157,3 +157,29 @@ def test_rss_empty_feed_matches_golden(tmp_path):
         "articles": [],
     }
     assert_matches_golden(build_snapshot(converter), "rss_empty")
+
+
+def test_rss_index_tag_preserves_article_reference(tmp_path):
+    from skill_seekers.cli.rss_scraper import RssToSkillConverter
+
+    converter = RssToSkillConverter(
+        {
+            "name": "example",
+            "output_dir": str(tmp_path / "skill"),
+        }
+    )
+    converter.extracted_data = {
+        "feed_type": "RSS 2.0",
+        "total_articles": 2,
+        "articles": [
+            {"id": "1", "title": "Market roundup", "categories": ["Index"]},
+            {"id": "2", "title": "Other news", "categories": ["Index Category"]},
+        ],
+    }
+
+    snapshot = build_snapshot(converter)
+
+    assert b"## Market roundup" in snapshot["references/index-category.md"]
+    assert b"## Other news" in snapshot["references/index_category.md"]
+    assert b"[Index](index-category.md)" in snapshot["references/index.md"]
+    assert b"`references/index-category.md` - Index " in snapshot["SKILL.md"]
