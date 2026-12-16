@@ -252,9 +252,9 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
         # Get API key
         if not api_key:
             env_var = adaptor.get_env_var_name()
-            api_key = os.environ.get(env_var)
+            api_key = os.environ.get(env_var, "").strip() if env_var else ""
 
-            if not api_key:
+            if not api_key and adaptor.requires_api_key():
                 return [
                     TextContent(
                         type="text",
