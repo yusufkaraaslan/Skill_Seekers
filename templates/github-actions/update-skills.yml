@@ -7,7 +7,9 @@
 #   1. Copy this file to .github/workflows/update-skills.yml
 #   2. Configure the SKILLS matrix below with your documentation sources
 #   3. Set ANTHROPIC_API_KEY secret (optional, for AI enhancement)
-#   4. Commit and push
+#   4. Use a Skill Seekers release with 'package --json' and your target.
+#      For a new target, install a reviewed revision until it ships.
+#   5. Commit and push
 #
 # The workflow runs weekly by default (configurable via cron schedule).
 
@@ -40,15 +42,17 @@ on:
           - openrouter
           - requesty
           - teamorouter
+          - litellm
           - together
           - fireworks
       agent:
-        description: 'Install to agent (leave empty to skip install)'
+        description: 'Install to agent (global installs only persist on self-hosted runners)'
         required: false
         type: choice
         options:
-          - ''
+          - none
           - claude
+          - codex
           - cursor
           - opencode
           - all
@@ -56,8 +60,14 @@ on:
 env:
   PYTHON_VERSION: '3.12'
 
+permissions:
+  contents: read
+
 jobs:
   update-skills:
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -90,6 +100,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -99,49 +111,43 @@ jobs:
       - name: Install Skill Seekers
         run: pip install skill-seekers
 
-      - name: Check if specific skill requested
-        id: check
-        run: |
-          if [ -n "${{ github.event.inputs.skill_name }}" ]; then
-            if [ "${{ matrix.skill.name }}" != "${{ github.event.inputs.skill_name }}" ]; then
-              echo "skip=true" >> $GITHUB_OUTPUT
-            fi
-          fi
-
-      - name: Generate skill
-        if: steps.check.outputs.skip != 'true'
+      - name: Create and package the requested skill
+        if: inputs.skill_name == '' || inputs.skill_name == matrix.skill.name
+        id: build
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SOURCE: ${{ matrix.skill.source }}
+          SKILL_NAME: ${{ matrix.skill.name }}
+          TARGET: ${{ inputs.target || matrix.skill.target || 'claude' }}
+          AGENT: ${{ inputs.agent }}
         run: |
-          TARGET="${{ github.event.inputs.target || matrix.skill.target || 'claude' }}"
-          skill-seekers create "${{ matrix.skill.source }}" \
-            --name "${{ matrix.skill.name }}" \
-            --target "$TARGET" \
-            --output-dir "output/${{ matrix.skill.name }}"
-
-      - name: Install to agent
-        if: >
-          steps.check.outputs.skip != 'true' &&
-          github.event.inputs.agent != ''
-        run: |
-          skill-seekers install-agent \
-            "output/${{ matrix.skill.name }}" \
-            --agent "${{ github.event.inputs.agent }}" \
-            --force
-
-      - name: Check for changes
-        if: steps.check.outputs.skip != 'true'
-        id: changes
-        run: |
-          if [ -n "$(git status --porcelain output/)" ]; then
-            echo "has_changes=true" >> $GITHUB_OUTPUT
+          skill="output/$SKILL_NAME"
+          options=()
+          if [[ -z "$ANTHROPIC_API_KEY" ]]; then
+            options+=(--enhance-level 0)
           fi
+          skill-seekers create "$SOURCE" --name "$SKILL_NAME" --output "$skill" "${options[@]}" \
+            --json > "$RUNNER_TEMP/build.json"
+          jq -e '.ok and (.enhanced != false) and .skill_dir' "$RUNNER_TEMP/build.json"
+          skill-seekers package "$skill" --target "$TARGET" --yes --no-open \
+            --json > "$RUNNER_TEMP/package.json"
+          package=$(jq -er '.package_path' "$RUNNER_TEMP/package.json")
+          test -e "$package"
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          if [[ -n "$AGENT" && "$AGENT" != none ]]; then
+            skill-seekers install-agent "$skill" --agent "$AGENT" --force
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Create PR with updated skills
-        if: steps.changes.outputs.has_changes == 'true'
+        if: steps.build.outputs.ready == 'true'
         uses: peter-evans/create-pull-request@v6
         with:
+          add-paths: |
+            output/${{ matrix.skill.name }}
+            ${{ steps.build.outputs.package }}
+            .*/skills/${{ matrix.skill.name }}
           commit-message: "chore: update ${{ matrix.skill.name }} skill"
           title: "Update ${{ matrix.skill.name }} skill"
           body: |

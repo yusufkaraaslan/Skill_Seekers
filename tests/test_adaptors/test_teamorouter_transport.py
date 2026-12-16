@@ -126,3 +126,34 @@ def test_package_is_local_and_upload_only_validates_instructions(
     assert body["model"] == "deepseek-v4-flash"
     assert "Original instructions" in json.dumps(body["messages"])
     assert "Reference sentinel" not in json.dumps(body["messages"])
+
+
+async def test_mcp_gateway_delivery_is_explicit(skill_dir, teamorouter_http, monkeypatch):
+    """Opt-in validation sends one request and returns the selected model."""
+    pytest.importorskip("mcp")
+    from skill_seekers.mcp import server_fastmcp
+    from skill_seekers.cli.upload_skill import upload_skill_api
+
+    requests, _ = teamorouter_http
+    args = {
+        "skill_dir": str(skill_dir),
+        "target": "teamorouter",
+        "json_output": True,
+        "model": "example/chosen",
+    }
+    local = json.loads(await server_fastmcp.package_skill(**args))
+    assert local["ok"] and local["uploaded"] is None
+    assert not requests
+
+    key = "TEAMOROUTER_API_KEY"
+    with monkeypatch.context() as patch:
+        patch.delenv(key)
+        ok, reason = upload_skill_api(local["package_path"], target="teamorouter")
+        assert not ok and key in reason
+        assert not requests
+
+    checked = json.loads(await server_fastmcp.package_skill(**args, auto_upload=True))
+    assert checked["ok"] and checked["uploaded"] is None
+    assert checked["upload_result"] == {"validated": True, "model": "example/chosen"}
+    assert len(requests) == 1
+    assert requests[0][1]["model"] == "example/chosen"

@@ -279,6 +279,25 @@ class TestGitHubActionsTemplate(unittest.TestCase):
         self.assertIn("schedule:", content)
         self.assertIn("workflow_dispatch:", content)
 
+    def test_template_routes_the_target_to_packaging(self):
+        """Creation selects the source. Packaging takes the provider choice."""
+        import yaml
+
+        template = Path(__file__).parents[1] / "templates/github-actions/update-skills.yml"
+        config = yaml.load(template.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        options = config["on"]["workflow_dispatch"]["inputs"]["target"]["options"]
+        self.assertIn("teamorouter", options)
+        self.assertIn("litellm", options)
+        steps = config["jobs"]["update-skills"]["steps"]
+        script = next(step["run"] for step in steps if step.get("id") == "build")
+        create = next(line for line in script.splitlines() if "skill-seekers create " in line)
+        self.assertIn('--output "$skill"', create)
+        self.assertNotIn("--output-dir", create)
+        self.assertNotIn("--target", create)
+        self.assertIn('skill-seekers package "$skill" --target "$TARGET"', script)
+        self.assertIn(".package_path", script)
+        self.assertNotIn("--upload", script)
+
     def test_template_lists_all_targets(self):
         template = (
             Path(__file__).parent.parent / "templates" / "github-actions" / "update-skills.yml"
