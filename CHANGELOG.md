@@ -1,15 +1,32 @@
 # Changelog
 
-All notable changes to Skill Seeker will be documented in this file.
+All notable changes to Skill Seekers will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **[Developer workspace](docs/guides/WEB_UI.md)** — Open `skill-seekers ui` and start a draft from a URL, repository, or local path. The workspace suggests a source type and skill name, shows the output path, and lets you preview a build without fetching sources, running an agent, or writing a skill.
+- **Workspace search and job links** — Press Ctrl+K or ⌘K to find a skill or page. Bookmark filtered lists, open `SKILL.md` directly in view or edit mode, and follow a build or retry at `/jobs/<id>`. Completed builds link to the generated skill and downloadable packages.
+- **[Local context lookup](docs/features/SKILL_SEARCH_INDEX.md)** — `skill-seekers context <path> "question"` returns cited excerpts from Markdown or a skill. It reads the latest files without calling AI or saving an index. Generated `scripts/search.py` files now support `--context`, `--limit`, `--max-chars`, and JSON output.
+- **Build and install from the CLI** — `create --install-to codex` copies a finished skill into the current project's `.agents/skills/`. Use `create --json` to inspect build, index, and installation results, including warnings and partial failures.
+
+### Changed
+
+- New workspace drafts start with AI enhancement off, no package formats selected, and rule-based merging for multiple sources. Single local folders default to the Standard analysis preset. Workflows can still use an agent. Previews and rejected submissions keep the draft in the browser tab. CLI enhancement defaults are unchanged.
+- The workspace groups navigation in a collapsible sidebar, separates Settings from Environment, and adapts to smaller screens. Editors warn before discarding unsaved changes.
+- Local and combined builds link to project guides, API sections, and examples in the generated references. Quality checks evaluate the usefulness of links and instructions in short guides. `create --help` lists common options and `--help-all` shows the full set.
+
 ### Fixed
 
-- **Claude enhancement on current anthropic SDKs** (#480) — `enhance` no longer sends `temperature`, which `Messages.create()` stopped accepting in anthropic 1.0 and current Claude models reject outside the default. `ClaudeAdaptor.enhance` and `SkillEnhancer.enhance_skill_md` both passed `0.3`, so every API-mode Claude enhancement raised `TypeError` before any request and was reported as an empty or truncated response. Both call sites now leave the provider default in place; the OpenAI, Gemini and OpenAI-compatible paths keep their existing sampling settings.
+- Workspace builds now pass converter-specific flags through the shared CLI parser and respect explicit source choices for ambiguous inputs. Previews no longer appear as completed builds in skill history, and jobs with identical skill names use the correct output directory.
+- Local rebuilds retire stale generated references while preserving edited notes. Installation failures keep a completed build available for retry and protect existing copies during replacement.
+- **Claude skill enhancement** — Both the `enhance` command and the standalone `SkillEnhancer` now omit the hardcoded `temperature=0.3` from Claude requests. This fixes an SDK error that surfaced as an empty or truncated enhancement response. Thanks to @Goldloli. ([#495](https://github.com/yusufkaraaslan/Skill_Seekers/pull/495), fixes #480)
+- **Default Claude model** — API enhancement now uses `claude-sonnet-5-5` when no model is specified, replacing the retired `claude-sonnet-4-20250514`. Users can override the default with `--model`, `SKILL_SEEKER_MODEL`, or `ANTHROPIC_MODEL`, in that order. ([#513](https://github.com/yusufkaraaslan/Skill_Seekers/pull/513), fixes #511)
+- **Direct Claude API calls** — `AgentClient.call()` now omits `temperature` from native Anthropic requests even when a caller supplies it. MiniMax still receives the requested temperature when using the Anthropic protocol. ([#514](https://github.com/yusufkaraaslan/Skill_Seekers/pull/514), fixes #512)
 
 ## [3.11.0] - 2026-11-27
 
@@ -2735,7 +2752,7 @@ fetch_config(source="team", config_name="react-custom")
 
 ### See Also
 - [GIT_CONFIG_SOURCES.md](docs/reference/GIT_CONFIG_SOURCES.md) - Complete guide
-- [configs/example-team/](configs/example-team/) - Example repository
+- [configs/example-team/](https://github.com/yusufkaraaslan/Skill_Seekers/tree/70ca1d9ba641ef71e6091c77604c48ef29b66ea5/configs/example-team) - Example repository
 - [Issue #211](https://github.com/yusufkaraaslan/Skill_Seekers/issues/211) - Original feature request
 
 ---

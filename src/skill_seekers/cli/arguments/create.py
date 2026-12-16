@@ -13,13 +13,14 @@ import argparse
 from typing import Any
 
 from skill_seekers.cli.constants import DEFAULT_RATE_LIMIT
+from skill_seekers.cli.install_agent import get_available_agents
+
 from .common import RAG_ARGUMENTS
 
 # =============================================================================
-# TIER 1: UNIVERSAL ARGUMENTS (19 flags)
+# TIER 1: UNIVERSAL ARGUMENTS
 # =============================================================================
 # These arguments work for ALL source types
-# Includes: 11 core + 4 workflow + 4 RAG (merged from common.py)
 
 UNIVERSAL_ARGUMENTS: dict[str, dict[str, Any]] = {
     # Identity arguments
@@ -54,6 +55,15 @@ UNIVERSAL_ARGUMENTS: dict[str, dict[str, Any]] = {
             "help": "Build an optional SQLite search index for generated reference markdown",
         },
     },
+    "install_to": {
+        "flags": ("--install-to",),
+        "kwargs": {
+            "type": str.lower,
+            "choices": get_available_agents(),
+            "metavar": "AGENT",
+            "help": "Copy the finished skill to one agent without overwriting (codex uses this project)",
+        },
+    },
     # Enhancement arguments
     "enhance_level": {
         "flags": ("--enhance-level",),
@@ -79,6 +89,13 @@ UNIVERSAL_ARGUMENTS: dict[str, dict[str, Any]] = {
         },
     },
     # Behavior arguments
+    "json": {
+        "flags": ("--json",),
+        "kwargs": {
+            "action": "store_true",
+            "help": "Print the build result as JSON, keeping progress on stderr",
+        },
+    },
     "dry_run": {
         "flags": ("--dry-run",),
         "kwargs": {
@@ -108,7 +125,7 @@ UNIVERSAL_ARGUMENTS: dict[str, dict[str, Any]] = {
         "kwargs": {
             "type": str,
             "choices": ["quick", "standard", "comprehensive"],
-            "help": "Analysis preset: quick (1-2 min), standard (5-10 min), comprehensive (20-60 min)",
+            "help": "Local analysis only. Choose quick, standard or comprehensive. Use --enhance-level separately to control AI",
             "metavar": "PRESET",
         },
     },
@@ -227,7 +244,7 @@ WEB_ARGUMENTS: dict[str, dict[str, Any]] = {
         "flags": ("--skip-scrape",),
         "kwargs": {
             "action": "store_true",
-            "help": "Skip scraping, use existing data",
+            "help": "Reuse web or unified data, or an existing local skill, without extracting again",
         },
     },
     "resume": {
@@ -474,7 +491,7 @@ LOCAL_ARGUMENTS: dict[str, dict[str, Any]] = {
         "kwargs": {
             "type": str,
             "choices": ["surface", "deep", "full"],
-            "help": "Analysis depth (deprecated, use --preset instead)",
+            "help": "Override local analysis depth, including a preset's depth",
             "metavar": "LEVEL",
         },
     },
@@ -838,6 +855,29 @@ ADVANCED_ARGUMENTS: dict[str, dict[str, Any]] = {
 # =============================================================================
 
 
+SOURCE_ARGUMENTS = {
+    "web": WEB_ARGUMENTS,
+    "github": GITHUB_ARGUMENTS,
+    "local": LOCAL_ARGUMENTS,
+    "pdf": PDF_ARGUMENTS,
+    "word": WORD_ARGUMENTS,
+    "epub": EPUB_ARGUMENTS,
+    "video": VIDEO_ARGUMENTS,
+    "config": CONFIG_ARGUMENTS,
+    # New source types (v3.2.0+)
+    "jupyter": JUPYTER_ARGUMENTS,
+    "html": HTML_ARGUMENTS,
+    "openapi": OPENAPI_ARGUMENTS,
+    "asciidoc": ASCIIDOC_ARGUMENTS,
+    "pptx": PPTX_ARGUMENTS,
+    "rss": RSS_ARGUMENTS,
+    "manpage": MANPAGE_ARGUMENTS,
+    "confluence": CONFLUENCE_ARGUMENTS,
+    "notion": NOTION_ARGUMENTS,
+    "chat": CHAT_ARGUMENTS,
+}
+
+
 def get_universal_argument_names() -> set[str]:
     """Get set of universal argument names."""
     return set(UNIVERSAL_ARGUMENTS.keys())
@@ -852,28 +892,7 @@ def get_source_specific_arguments(source_type: str) -> dict[str, dict[str, Any]]
     Returns:
         Dict of argument definitions
     """
-    source_args = {
-        "web": WEB_ARGUMENTS,
-        "github": GITHUB_ARGUMENTS,
-        "local": LOCAL_ARGUMENTS,
-        "pdf": PDF_ARGUMENTS,
-        "word": WORD_ARGUMENTS,
-        "epub": EPUB_ARGUMENTS,
-        "video": VIDEO_ARGUMENTS,
-        "config": CONFIG_ARGUMENTS,
-        # New source types (v3.2.0+)
-        "jupyter": JUPYTER_ARGUMENTS,
-        "html": HTML_ARGUMENTS,
-        "openapi": OPENAPI_ARGUMENTS,
-        "asciidoc": ASCIIDOC_ARGUMENTS,
-        "pptx": PPTX_ARGUMENTS,
-        "rss": RSS_ARGUMENTS,
-        "manpage": MANPAGE_ARGUMENTS,
-        "confluence": CONFLUENCE_ARGUMENTS,
-        "notion": NOTION_ARGUMENTS,
-        "chat": CHAT_ARGUMENTS,
-    }
-    return source_args.get(source_type, {})
+    return SOURCE_ARGUMENTS.get(source_type, {})
 
 
 def get_compatible_arguments(source_type: str) -> list[str]:
@@ -891,6 +910,8 @@ def get_compatible_arguments(source_type: str) -> list[str]:
     # Add source-specific arguments
     source_specific = get_source_specific_arguments(source_type)
     compatible.extend(source_specific.keys())
+    if source_type in {"local", "config"}:
+        compatible.append("skip_scrape")
 
     # Advanced arguments are always technically available
     compatible.extend(ADVANCED_ARGUMENTS.keys())
@@ -898,92 +919,52 @@ def get_compatible_arguments(source_type: str) -> list[str]:
     return compatible
 
 
-def add_create_arguments(parser: argparse.ArgumentParser, mode: str = "default") -> None:
-    """Add create command arguments to parser.
+# The default CLI parses every option. Keep the first screen focused on
+# building and using one skill. Detailed option descriptions live above.
+_QUICK_HELP = {
+    "name": "Skill name (auto-detected by default)",
+    "description": "Describe when an agent should use this skill",
+    "output": "Write to DIR (default output/<name>)",
+    "index": "Include a portable reference search script and SQLite index",
+    "install_to": "Install for one agent after building (codex uses this project). Keeps existing installs",
+    "preset": "Local analysis scope (quick, standard, comprehensive). AI is separate",
+    "enhance_level": "0 skips AI, 1 edits SKILL.md, 2 adds analysis, 3 enables full enhancement (configured default, normally 2)",
+    "agent": "Local agent for AI enhancement, e.g. codex",
+    "enhance_workflow": "Apply an enhancement workflow by name or path",
+    "var": "Set a workflow variable (repeat for more variables)",
+    "config": "Read settings from a JSON file",
+    "json": "Report build, index and installation paths as JSON",
+    "dry_run": "Preview supported sources and skip post-processing",
+    "verbose": "Show debug messages",
+    "quiet": "Only show warnings and errors",
+}
 
-    Supports multiple help modes for progressive disclosure:
-    - 'default': Universal arguments only (15 flags)
-    - 'web': Universal + web-specific
-    - 'github': Universal + github-specific
-    - 'local': Universal + local-specific
-    - 'pdf': Universal + pdf-specific
-    - 'word': Universal + word-specific
-    - 'epub': Universal + epub-specific
-    - 'video': Universal + video-specific
-    - 'advanced': Advanced/rare arguments
-    - 'all': All 120+ arguments
 
-    Args:
-        parser: ArgumentParser to add arguments to
-        mode: Help mode (default, web, github, local, pdf, word, advanced, all)
-    """
-    # Positional argument for source
+def add_create_arguments(
+    parser: argparse.ArgumentParser, mode: str = "default", *, concise: bool = False
+) -> None:
+    """Register universal and selected source arguments, optionally showing only common flags."""
     parser.add_argument(
         "source",
         nargs="?",
         type=str,
-        help="Source to create skill from (URL, GitHub repo, directory, PDF, or config file)",
+        help="URL, owner/repo, local directory, document or JSON config",
     )
+    groups = [UNIVERSAL_ARGUMENTS]
+    for source_type, arguments in SOURCE_ARGUMENTS.items():
+        if mode in {source_type, "all"}:
+            groups.append(arguments)
+    if mode in {"local", "config"}:
+        groups.append({"skip_scrape": WEB_ARGUMENTS["skip_scrape"]})
+    if mode in {"advanced", "all"}:
+        groups.append(ADVANCED_ARGUMENTS)
 
-    # Always add universal arguments
-    for arg_name, arg_def in UNIVERSAL_ARGUMENTS.items():
-        parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    # Add source-specific arguments based on mode
-    if mode in ["web", "all"]:
-        for arg_name, arg_def in WEB_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["github", "all"]:
-        for arg_name, arg_def in GITHUB_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["local", "all"]:
-        for arg_name, arg_def in LOCAL_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["pdf", "all"]:
-        for arg_name, arg_def in PDF_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["word", "all"]:
-        for arg_name, arg_def in WORD_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["epub", "all"]:
-        for arg_name, arg_def in EPUB_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["video", "all"]:
-        for arg_name, arg_def in VIDEO_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    if mode in ["config", "all"]:
-        for arg_name, arg_def in CONFIG_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    # New source types (v3.2.0+)
-    _NEW_SOURCE_ARGS = {
-        "jupyter": JUPYTER_ARGUMENTS,
-        "html": HTML_ARGUMENTS,
-        "openapi": OPENAPI_ARGUMENTS,
-        "asciidoc": ASCIIDOC_ARGUMENTS,
-        "pptx": PPTX_ARGUMENTS,
-        "rss": RSS_ARGUMENTS,
-        "manpage": MANPAGE_ARGUMENTS,
-        "confluence": CONFLUENCE_ARGUMENTS,
-        "notion": NOTION_ARGUMENTS,
-        "chat": CHAT_ARGUMENTS,
-    }
-    for stype, sargs in _NEW_SOURCE_ARGS.items():
-        if mode in [stype, "all"]:
-            for arg_name, arg_def in sargs.items():
-                parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
-
-    # Add advanced arguments if requested
-    if mode in ["advanced", "all"]:
-        for arg_name, arg_def in ADVANCED_ARGUMENTS.items():
-            parser.add_argument(*arg_def["flags"], **arg_def["kwargs"])
+    for group in groups:
+        for name, definition in group.items():
+            kwargs = definition["kwargs"]
+            if concise:
+                kwargs = {**kwargs, "help": _QUICK_HELP.get(name, argparse.SUPPRESS)}
+            parser.add_argument(*definition["flags"], **kwargs)
 
     # Deprecated alias for backward compatibility (removed in v4.0.0)
     parser.add_argument(

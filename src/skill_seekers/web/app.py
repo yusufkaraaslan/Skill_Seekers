@@ -39,6 +39,7 @@ from .paths import (
     state_transaction,
     atomic_write,
 )
+from .sources import detect_source
 
 # The built frontend ships *inside* the package as ``skill_seekers/web/dist`` so
 # it is present in installed wheels (Vite builds straight into this directory).
@@ -412,7 +413,7 @@ MCP_TOOLS: list[dict[str, str]] = [
 
 
 class SourceEntry(BaseModel):
-    type: str
+    type: str = "auto"
     input: str
 
 
@@ -582,6 +583,14 @@ def create_app(root: Path | None = None) -> FastAPI:
         }
         if job_type in ("scan", "enhance"):
             spec.setdefault("agent", settings["default_agent"])
+        if job_type == "create":
+            if spec.get("flags", {}).get("dry_run"):
+                meta = {**(meta or {}), "preview": True}
+            else:
+                destination = Path(spec["output_dir"]) / spec["name"]
+                meta = {**(meta or {}), "skillId": registry.skill_id_for(destination)}
+        elif spec.get("skill_dir"):
+            meta = {**(meta or {}), "skillId": registry.skill_id_for(Path(spec["skill_dir"]))}
         return jobs.submit(job_type, label, detail, spec, meta)
 
     def skills_payload() -> list[dict[str, Any]]:
@@ -638,7 +647,7 @@ def create_app(root: Path | None = None) -> FastAPI:
                         continue
             registry.update_project_scan(job.meta["project_id"], frameworks, len(frameworks))
             registry.log_activity("scan", f"{job.label} scan: {len(frameworks)} configs emitted")
-        if job.type == "create" and job.status == "done":
+        if job.type == "create" and job.status == "done" and not job.meta.get("preview"):
             registry.log_activity("create", f"{job.label} created ({job.detail})")
         if job.type == "port" and job.status == "done":
             registry.log_activity("port", job.detail)
@@ -764,7 +773,7 @@ def create_app(root: Path | None = None) -> FastAPI:
         settings = load_settings()
         job = submit_job(
             "enhance",
-            skill_id,
+            skill_dir.name,
             "AI enhancement pass",
             {
                 "type": "enhance",
@@ -773,7 +782,7 @@ def create_app(root: Path | None = None) -> FastAPI:
                 "cwd": str(root),
             },
         )
-        registry.log_activity("enhance", f"{skill_id} enhancement queued")
+        registry.log_activity("enhance", f"{skill_dir.name} enhancement queued")
         return {"ok": True, "job": job.to_dict()}
 
     @app.post("/api/skills/{skill_id}/package")
@@ -789,11 +798,11 @@ def create_app(root: Path | None = None) -> FastAPI:
         spec["output_dir"] = str(workspace_dir(root, "output") / "_packages")
         job = submit_job(
             "package",
-            f"{skill_id} → {', '.join(req.targets)}",
+            f"{skill_dir.name} → {', '.join(req.targets)}",
             f"package {skill_dir.name} for {len(req.targets)} target(s)",
             spec,
         )
-        registry.log_activity("package", f"{skill_id} packaging → {', '.join(req.targets)}")
+        registry.log_activity("package", f"{skill_dir.name} packaging → {', '.join(req.targets)}")
         return {"ok": True, "job": job.to_dict()}
 
     @app.get("/api/skills/{skill_id}/content")
@@ -927,16 +936,25 @@ def create_app(root: Path | None = None) -> FastAPI:
 
     # ── create ───────────────────────────────────────────────────────────
 
+    @app.post("/api/sources/detect")
+    def source_suggestion(entry: SourceEntry) -> dict[str, str]:
+        """Suggest a source type and name without creating a job or contacting the source."""
+        return detect_source(root, entry.input, entry.type)
+
     @app.post("/api/create")
     def create(req: CreateRequest) -> dict[str, Any]:
         if not req.entries:
             raise HTTPException(status_code=400, detail="at least one source is required")
         validate_targets(req.targets)
-        for entry in req.entries:
-            if entry.type not in registry.KNOWN_SOURCE_TYPES or not entry.input.strip():
-                raise HTTPException(400, "Each source needs a supported type and nonempty input")
-            if entry.input.lstrip().startswith("--"):
-                raise HTTPException(400, "Enter a source URL or path, not CLI flags")
+        suggested_name = ""
+        for index, entry in enumerate(req.entries):
+            entry.input = entry.input.strip()
+            suggestion = detect_source(root, entry.input, entry.type)
+            entry.type = suggestion["type"]
+            if index == 0:
+                suggested_name = suggestion["name"]
+            if entry.type == "config" and len(req.entries) > 1:
+                raise HTTPException(400, "Build a config on its own or combine individual sources.")
         allowed_agents = capabilities()["agents"]
         if req.flags.get("agent") and req.flags["agent"] not in allowed_agents:
             raise HTTPException(400, "Unsupported enhancement agent")
@@ -989,7 +1007,7 @@ def create_app(root: Path | None = None) -> FastAPI:
             raise HTTPException(400, "Unsupported local analysis option")
         if req.flags.get("fresh") and req.flags.get("resume"):
             raise HTTPException(400, "Choose either fresh or resume")
-        name = req.name.strip() or _derive_name(req.entries[0].input)
+        name = req.name.strip() or suggested_name
         name = re.sub(r"[^a-zA-Z0-9_-]+", "-", name).strip("-").lower()
         if not name:
             raise HTTPException(status_code=400, detail="invalid skill name")
@@ -1011,7 +1029,8 @@ def create_app(root: Path | None = None) -> FastAPI:
         job = submit_job(
             "create",
             name,
-            f"{len(req.entries)} source(s) → {', '.join(req.targets) or 'no packaging'}",
+            f"{len(req.entries)} source{'s' if len(req.entries) != 1 else ''} · "
+            f"{', '.join(req.targets) or 'Build only'}",
             spec,
         )
         return {"ok": True, "job": job.to_dict(), "name": name}
@@ -1446,16 +1465,6 @@ def create_app(root: Path | None = None) -> FastAPI:
             return FileResponse(DIST_DIR / "index.html")
 
     return app
-
-
-def _derive_name(source: str) -> str:
-    """Derive a skill name from a source input (URL, repo, or path)."""
-    source = source.strip().rstrip("/")
-    if not source:
-        return ""
-    tail = source.split("/")[-1] or source.split("/")[-2]
-    tail = re.sub(r"\.(git|pdf|docx|epub|pptx|ipynb|yaml|yml|json|adoc|rss)$", "", tail)
-    return tail
 
 
 app = create_app()

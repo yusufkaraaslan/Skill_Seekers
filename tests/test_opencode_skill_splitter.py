@@ -56,7 +56,7 @@ class TestOpenCodeSkillSplitter(unittest.TestCase):
 
     def test_extract_sections_strips_frontmatter(self):
         with tempfile.TemporaryDirectory() as tmp:
-            content = "---\nname: test\n---\n\n## Section A\n\nContent A"
+            content = "---\nname: test\ndescription: left---right\n---\n\n## Section A\n\nContent A"
             skill_dir = self._create_skill(tmp, content=content)
             splitter = OpenCodeSkillSplitter(skill_dir)
             sections = splitter._extract_sections(content)

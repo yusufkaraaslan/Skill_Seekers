@@ -1,4 +1,4 @@
-// ── API client for the Seeker HUD backend (skill_seekers.web) ───────────────
+// API client for the local Skill Seekers workspace (skill_seekers.web).
 
 const BASE = '/api';
 
@@ -28,7 +28,7 @@ const put = <T>(path: string, body: unknown) =>
 const del = <T>(path: string) => req<T>(path, { method: 'DELETE' });
 
 import type {
-  Activity, Cli, ConfigEntry, ConfigSource, Job, MarketSkill, Marketplace, McpTool, Project, Skill, Workflow,
+  Activity, Cli, ConfigEntry, ConfigSource, Job, MarketSkill, Marketplace, McpTool, Project, Skill, SourceType, Workflow,
 } from '@/lib/data';
 
 export interface OverviewPayload {
@@ -221,7 +221,12 @@ export const api = {
   mcpStatus: () => req<McpStatus>('/mcp/status'),
   settings: () => req<SettingsPayload>('/settings'),
 
-  create: (spec: CreateSpec) => post<{ ok: boolean; name: string }>('/create', spec),
+  detectSource: (input: string, type: SourceType | 'auto', signal: AbortSignal) =>
+    req<{ type: SourceType; name: string }>('/sources/detect', {
+      method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      body: JSON.stringify({ input, type }),
+    }),
+  create: (spec: CreateSpec) => post<JobAck & { name: string }>('/create', spec),
   moveSkills: (ids: string[], dest: string) => post('/skills/move', { ids, dest }),
   deleteSkills: (ids: string[]) => post('/skills/delete', { ids }),
   portSkills: (ids: string[], cli: string, replace: boolean) =>
@@ -233,7 +238,7 @@ export const api = {
   archivedSkills: () => req<{ id: string; name: string; archivedAt: string; original: string }[]>('/skills/archived'),
   restoreSkill: (id: string) => post(`/skills/archived/${id}/restore`),
   cancelJob: (id: string) => post(`/jobs/${id}/cancel`),
-  retryJob: (id: string) => post(`/jobs/${id}/retry`),
+  retryJob: (id: string) => post<JobAck>(`/jobs/${id}/retry`),
 
   addProject: (path: string) => post<{ project: Project }>('/projects', { path }),
   rescanProject: (id: string) => post(`/projects/${id}/rescan`),

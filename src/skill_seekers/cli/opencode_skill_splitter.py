@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from skill_seekers.cli.adaptors.opencode import OpenCodeAdaptor
-from skill_seekers.services.frontmatter import split_frontmatter
+from skill_seekers.cli.skill_markdown import split_frontmatter
 
 
 class OpenCodeSkillSplitter:
@@ -56,8 +56,7 @@ class OpenCodeSkillSplitter:
 
         Returns list of {title, content} dicts.
         """
-        if parts := split_frontmatter(content):
-            _, content = parts
+        _, content = split_frontmatter(content)
 
         sections = []
         # Split on ## headers
@@ -283,14 +282,13 @@ class OpenCodeSkillConverter:
 
         # Parse frontmatter
         frontmatter = {}
-        content = raw
-        if parts := split_frontmatter(raw):
-            header, body = parts
+        header, content = split_frontmatter(raw)
+        if header is not None:
             for line in header.strip().splitlines():
                 if ":" in line:
                     key, _, value = line.partition(":")
                     frontmatter[key.strip()] = value.strip()
-            content = body.strip()
+            content = content.strip()
 
         # Read references
         references = {}

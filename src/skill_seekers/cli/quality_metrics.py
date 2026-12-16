@@ -15,6 +15,10 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from enum import Enum
 
+from skill_seekers.cli.quality_checker import check_local_links, linked_references
+from skill_seekers.cli.skill_markdown import read_frontmatter, split_frontmatter
+from skill_seekers.cli.utils import reference_paths
+
 
 class MetricLevel(Enum):
     """Metric severity level."""
@@ -102,69 +106,42 @@ class QualityAnalyzer:
 
     def _reference_markdown_files(self) -> list[Path]:
         """Return all markdown files under references/, including nested layouts."""
-        refs_dir = self.skill_dir / "references"
-        if not refs_dir.exists():
-            return []
-        return sorted(path for path in refs_dir.rglob("*.md") if path.is_file())
+        return reference_paths(self.skill_dir)
 
     def analyze_completeness(self) -> float:
-        """
-        Analyze skill completeness.
-
-        Checks for:
-        - SKILL.md exists and has content
-        - References directory exists
-        - Minimum documentation coverage
-
-        Returns:
-            Completeness score (0-100)
-        """
-        score = 0.0
-        max_score = 100.0
-
-        # SKILL.md exists (40 points)
-        skill_md = self.skill_dir / "SKILL.md"
-        if skill_md.exists():
-            score += 40
-            content = skill_md.read_text(encoding="utf-8")
-
-            # Has substantial content (10 points)
-            if len(content) > 500:
-                score += 10
-
-            # Has sections (10 points)
-            if content.count("#") >= 5:
-                score += 10
-
-        # References directory (20 points)
-        refs_dir = self.skill_dir / "references"
-        if refs_dir.exists():
-            score += 10
-
-            # Has reference files (10 points)
-            refs = self._reference_markdown_files()
-            if len(refs) > 0:
-                score += 10
-
-        # Metadata/config (20 points)
-        if (self.skill_dir / "skill.json").exists():
-            score += 10
-        if (self.skill_dir / ".skill_version.json").exists():
-            score += 10
-
-        completeness = (score / max_score) * 100
-
-        # Add metric
-        level = MetricLevel.INFO if completeness >= 70 else MetricLevel.WARNING
+        """Check that an agent can identify the skill, use it and reach the guides."""
+        entry = self.skill_dir / "SKILL.md"
+        content = entry.read_text(encoding="utf-8") if entry.is_file() else ""
+        fields = read_frontmatter(content)
+        _header, body = split_frontmatter(content)
+        refs = self._reference_markdown_files()
         suggestions = []
-        if completeness < 100:
-            if not skill_md.exists():
-                suggestions.append("Create SKILL.md file")
-            if not refs_dir.exists():
-                suggestions.append("Add references directory")
-            if len(suggestions) == 0:
-                suggestions.append("Expand documentation coverage")
+        completeness = 0.0
+        if content.strip():
+            completeness += 40
+        else:
+            suggestions.append("Create a nonempty SKILL.md")
+        if any(line.strip() and not line.startswith("#") for line in body.splitlines()):
+            completeness += 10
+        else:
+            suggestions.append("Explain the task and the first action")
+        if (self.skill_dir / "references").is_dir():
+            completeness += 10
+        if refs:
+            completeness += 10
+            if linked_references(self.skill_dir, content, refs):
+                completeness += 10
+            else:
+                suggestions.append("Link key tasks to the corresponding reference files")
+        # Accept native skill metadata as well as legacy packaging files.
+        for key, legacy in (("name", "skill.json"), ("description", ".skill_version.json")):
+            value = fields.get(key)
+            if (isinstance(value, str) and value.strip()) or (self.skill_dir / legacy).is_file():
+                completeness += 10
+            else:
+                suggestions.append(f"Add a {key} to the SKILL.md frontmatter")
 
+        level = MetricLevel.INFO if completeness >= 70 else MetricLevel.WARNING
         self.metrics.append(
             QualityMetric(
                 name="Completeness",
@@ -179,13 +156,9 @@ class QualityAnalyzer:
 
     def analyze_accuracy(self) -> float:
         """
-        Analyze skill accuracy.
+        Estimate structural accuracy using local links, text markers and JSON validity.
 
-        Checks for:
-        - No broken links
-        - Valid JSON/YAML
-        - Consistent metadata
-        - No duplicate content
+        The metric cannot establish whether an instruction is factually correct.
 
         Returns:
             Accuracy score (0-100)
@@ -197,6 +170,15 @@ class QualityAnalyzer:
         skill_md = self.skill_dir / "SKILL.md"
         if skill_md.exists():
             content = skill_md.read_text(encoding="utf-8")
+
+            broken = [
+                target
+                for _, target, exists in check_local_links(self.skill_dir, content)
+                if not exists
+            ]
+            if broken:
+                score -= min(len(broken) * 5, 20)
+                issues.append(f"Broken local links ({len(broken)}): {', '.join(broken[:3])}")
 
             # Check for TODO markers (deduct 5 points each, max 20)
             todo_count = content.lower().count("todo")
@@ -234,7 +216,7 @@ class QualityAnalyzer:
                 name="Accuracy",
                 value=accuracy,
                 level=level,
-                description=f"Documentation accuracy: {accuracy:.1f}%",
+                description=f"Structural checks (links, text markers, JSON): {accuracy:.1f}%",
                 suggestions=suggestions,
             )
         )
@@ -385,7 +367,11 @@ class QualityAnalyzer:
                 pass
 
         # Count references
-        stats["reference_files"] = len(self._reference_markdown_files())
+        refs = self._reference_markdown_files()
+        stats["reference_files"] = len(refs)
+        entry = self.skill_dir / "SKILL.md"
+        content = entry.read_text(encoding="utf-8") if entry.is_file() else ""
+        stats["linked_reference_files"] = len(linked_references(self.skill_dir, content, refs))
 
         self.statistics = stats
         return stats
@@ -429,7 +415,7 @@ class QualityAnalyzer:
             recommendations.append("🔴 PRIORITY: Improve documentation completeness")
 
         if score.accuracy < 80:
-            recommendations.append("🟡 Address accuracy issues (TODOs, placeholders)")
+            recommendations.append("🟡 Check local links, text markers and JSON files")
 
         if score.coverage < 60:
             recommendations.append("🟡 Expand documentation coverage (API, examples)")
@@ -441,8 +427,12 @@ class QualityAnalyzer:
         if score.total_score < 80:
             recommendations.append("📝 Review and enhance overall documentation quality")
 
-        if score.total_score >= 90:
-            recommendations.append("✅ Excellent quality! Consider adding advanced topics")
+        if self.statistics.get("reference_files") and not self.statistics.get(
+            "linked_reference_files"
+        ):
+            recommendations.append("Link a common task directly to a working reference file")
+        elif score.total_score >= 90:
+            recommendations.append("Verify a representative task against its original source")
 
         return recommendations
 
@@ -499,7 +489,7 @@ class QualityAnalyzer:
         # Component Scores
         lines.append("📈 COMPONENT SCORES")
         lines.append(f"   Completeness: {score.completeness:.1f}% (30% weight)")
-        lines.append(f"   Accuracy:     {score.accuracy:.1f}% (25% weight)")
+        lines.append(f"   Accuracy:     {score.accuracy:.1f}% (structural checks, 25% weight)")
         lines.append(f"   Coverage:     {score.coverage:.1f}% (25% weight)")
         lines.append(f"   Health:       {score.health:.1f}% (20% weight)")
         lines.append("")
@@ -526,6 +516,7 @@ class QualityAnalyzer:
         lines.append(f"   Total files: {stats.get('total_files', 0)}")
         lines.append(f"   Markdown files: {stats.get('markdown_files', 0)}")
         lines.append(f"   Reference files: {stats.get('reference_files', 0)}")
+        lines.append(f"   Directly linked from SKILL.md: {stats.get('linked_reference_files', 0)}")
         lines.append(f"   Total words: {stats.get('total_words', 0):,}")
         lines.append(f"   Total size: {stats.get('total_size_bytes', 0):,} bytes")
         lines.append("")

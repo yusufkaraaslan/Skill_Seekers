@@ -21,6 +21,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from skill_seekers.cli.skill_markdown import reserve_reference_path
+
 
 class APIReferenceBuilder:
     """
@@ -55,6 +57,7 @@ class APIReferenceBuilder:
         output_dir.mkdir(parents=True, exist_ok=True)
 
         generated_files = {}
+        used_paths: set[str] = set()
 
         for file_data in self.files_data:
             source_file = file_data.get("file", "unknown")
@@ -69,7 +72,7 @@ class APIReferenceBuilder:
 
             # Determine output filename
             output_filename = self._get_output_filename(source_file)
-            output_path = output_dir / output_filename
+            output_path = reserve_reference_path(output_dir / output_filename, used_paths)
 
             # Write markdown file
             output_path.write_text(markdown_content, encoding="utf-8")

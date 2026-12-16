@@ -49,6 +49,7 @@ from skill_seekers.cli.llms_txt_detector import LlmsTxtDetector
 from skill_seekers.cli.llms_txt_downloader import LlmsTxtDownloader
 from skill_seekers.cli.llms_txt_parser import LlmsTxtParser
 from skill_seekers.cli.skill_converter import SkillConverter
+from skill_seekers.cli.skill_markdown import fenced_code, frontmatter, reference_link
 from skill_seekers.cli.utils import (
     get_crawl_url_prefix,
     retry_with_backoff,
@@ -82,7 +83,6 @@ SITEMAP_PROBE_TIMEOUT = (5, 10)
 _WHITESPACE_RE = re.compile(r"\s+")
 _SAFE_TITLE_RE = re.compile(r"[^\w\s-]")
 _SAFE_TITLE_SEP_RE = re.compile(r"[-\s]+")
-_DISPLAY_NAME_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 
 # Tracking / analytics query params that don't change page content. Stripping
 # them before dedup stops the same page being crawled once per tracking variant
@@ -512,13 +512,7 @@ class DocToSkillConverter(SkillConverter):
             logger.warning("⚠ No content: %s", url)
             return page
 
-        # Extract headings with better structure
-        for h in main.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
-            text = self._heading_text(h)
-            if text:
-                page["headings"].append({"level": h.name, "text": text, "id": h.get("id", "")})
-
-        # Extract text + code with language detection, in document order
+        # Extract headings, prose and code in document order.
         self._fill_body(page, main, selectors.get("code_blocks", "pre"))
 
         # Extract patterns (NEW: common code patterns)
@@ -532,19 +526,34 @@ class DocToSkillConverter(SkillConverter):
         ``body_blocks`` keeps text and code interleaved as on the page; ``content`` and
         ``code_samples`` stay populated for consumers that read them separately.
         """
-        blocks: list[dict[str, str]] = []
+        blocks: list[dict[str, Any]] = []
+        pending: list[dict[str, str]] = []
+
+        def add_block(block: dict[str, Any]) -> None:
+            # Attach headings to the next substantive block. This keeps the
+            # original text/code stream and the headings list compatible.
+            if pending:
+                block["headings"] = pending.copy()
+                pending.clear()
+            blocks.append(block)
+
         code_ids = {id(elem) for elem in main.select(code_selector)}
         consumed: set[int] = set()
         for elem in main.find_all(True):
             is_code = id(elem) in code_ids
-            if not is_code and elem.name != "p":
+            if not is_code and elem.name not in {"p", "h1", "h2", "h3", "h4", "h5", "h6"}:
                 continue
             if any(id(parent) in consumed for parent in elem.parents):
                 continue
             if not is_code:
-                text = self.clean_text(elem.get_text())
-                if len(text) > 20:  # Skip very short paragraphs
-                    blocks.append({"type": "text", "text": text})
+                if elem.name == "p":
+                    text = self.clean_text(elem.get_text())
+                    if len(text) > 20:
+                        add_block({"type": "text", "text": text})
+                elif text := self._heading_text(elem):
+                    heading = {"level": elem.name, "text": text, "id": elem.get("id", "")}
+                    page["headings"].append(heading)
+                    pending.append(heading)
                 continue
             # A configured code selector takes precedence over paragraph handling.
             # Consume its subtree once, including any nested paragraphs or code tags.
@@ -553,7 +562,7 @@ class DocToSkillConverter(SkillConverter):
             if len(code) > 10:
                 # Prefer the code child's language class, then its parent pre class.
                 language_elem = (elem.find("code") or elem) if elem.name == "pre" else elem
-                blocks.append(
+                add_block(
                     {
                         "type": "code",
                         "language": self.detect_language(language_elem, code),
@@ -785,12 +794,6 @@ class DocToSkillConverter(SkillConverter):
             main = soup.body if soup.body else soup
 
         if main:
-            # Extract headings
-            for h in main.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
-                text = self._heading_text(h)
-                if text:
-                    page["headings"].append({"level": h.name, "text": text, "id": h.get("id", "")})
-
             self._fill_body(page, main, "pre code, pre")
 
         return page
@@ -841,7 +844,13 @@ class DocToSkillConverter(SkillConverter):
     def _is_low_signal_code_snippet(code: str) -> bool:
         """Return True when a snippet is too weak to act as a useful quick reference."""
         normalized = _WHITESPACE_RE.sub(" ", code).strip()
-        if not normalized:
+        if not normalized or ("--help" in normalized and "Usage:" in normalized):
+            return True
+
+        # An isolated import gives the agent no usage pattern.
+        if "\n" not in code and re.fullmatch(
+            r"(?:>>> )?(?:from [\w.]+ )?import [\w., ]+", normalized
+        ):
             return True
 
         lowered = normalized.lower()
@@ -915,6 +924,7 @@ class DocToSkillConverter(SkillConverter):
         """Rank example languages so the most useful snippets appear first."""
         priorities = {
             "python": 0,
+            "pycon": 0,
             "bash": 1,
             "shell": 1,
             "sh": 1,
@@ -2072,15 +2082,16 @@ class DocToSkillConverter(SkillConverter):
                 lines.append("")
 
             if page.get("body_blocks"):
-                # Text and code in page order
+                # Keep real headings searchable in the reference. Legacy
+                # caches contain only the text and code blocks.
                 for block in page["body_blocks"]:
+                    for heading in block.get("headings", []):
+                        if heading["level"] == "h1" and heading["text"] == page["title"]:
+                            continue
+                        level = min(6, int(heading["level"][1]) + 2)
+                        lines.append(f"{'#' * level} {heading['text']}\n")
                     if block["type"] == "code":
-                        # Examples may themselves contain Markdown code fences.
-                        longest_run = max(
-                            (len(run) for run in re.findall(r"`+", block["code"])), default=0
-                        )
-                        fence = "`" * max(3, longest_run + 1)
-                        lines.append(f"{fence}{block['language']}\n{block['code']}\n{fence}\n")
+                        lines.append(fenced_code(block["code"], block["language"]) + "\n")
                     else:
                         lines.append(f"{block['text']}\n")
                 lines.append("---\n")
@@ -2099,9 +2110,7 @@ class DocToSkillConverter(SkillConverter):
                     lang = sample.get("language", "unknown")
                     code = sample.get("code", sample if isinstance(sample, str) else "")
                     lines.append(f"Example {i} ({lang}):")
-                    lines.append(f"```{lang}")
-                    lines.append(code)  # Full code, no truncation
-                    lines.append("```\n")
+                    lines.append(fenced_code(code, lang) + "\n")
 
             lines.append("---\n")
 
@@ -2111,6 +2120,50 @@ class DocToSkillConverter(SkillConverter):
 
         logger.info("  ✓ %s.md (%d pages)", category, len(pages))
 
+    def _entry_examples(
+        self, categories: dict[str, list[dict[str, Any]]]
+    ) -> list[tuple[str, str, str]]:
+        """Pick three short examples, preferring different topics over repeated variants."""
+        candidates = []
+        seen: set[str] = set()
+        for pages in categories.values():
+            for page in pages[:5]:
+                # New pages have ordered headings. Older caches and Markdown
+                # imports still provide standalone code samples.
+                heading = ""
+                for block in page.get("body_blocks") or page.get("code_samples", []):
+                    if not isinstance(block, dict):
+                        continue
+                    if block.get("headings"):
+                        heading = block["headings"][-1]["text"]
+                    code = block.get("code", "").strip()
+                    lang = block.get("language", "unknown")
+                    if not code or len(code) > 250 or lang == "unknown":
+                        continue
+                    normalized = _WHITESPACE_RE.sub(" ", code)
+                    if normalized in seen or self._is_low_signal_code_snippet(code):
+                        continue
+                    seen.add(normalized)
+                    candidates.append((heading or page.get("title", ""), lang, code))
+                    if len(candidates) >= 60:
+                        break
+                if len(candidates) >= 60:
+                    break
+            if len(candidates) >= 60:
+                break
+
+        candidates.sort(key=lambda item: self._example_language_priority(item[1]))
+        selected = []
+        topics: set[str] = set()
+        for label, lang, code in candidates:
+            if label and label in topics:
+                continue
+            topics.add(label)
+            selected.append((label, lang, code))
+            if len(selected) == 3:
+                break
+        return selected
+
     def create_enhanced_skill_md(
         self,
         categories: dict[str, list[dict[str, Any]]],
@@ -2119,156 +2172,79 @@ class DocToSkillConverter(SkillConverter):
         """Create SKILL.md with actual examples (IMPROVED)"""
         display_name = str(self.config.get("display_name", self.display_name)).strip() or self.name
         self.display_name = display_name
-        display_slug = _DISPLAY_NAME_RE.sub("-", display_name.lower()).strip("-") or self.name
         display_title = display_name.replace("_", " ").title()
 
-        # Try to infer description if not in config
-        if "description" not in self.config:
-            # Get first page HTML content to infer description
-            first_page_html = None
-            for pages in categories.values():
-                if pages:
-                    first_page_html = pages[0].get("raw_html", "")
-                    break
-            description = infer_description_from_docs(self.base_url, first_page_html, display_name)
-        else:
-            description = self.config["description"]
-
-        # Extract actual code examples from docs
-        example_candidates = []
-        seen_example_codes: set[str] = set()
-        sample_index = 0
-        for pages in categories.values():
-            for page in pages[:5]:
-                for sample in page.get("code_samples", [])[:4]:
-                    code = sample.get("code", sample if isinstance(sample, str) else "")
-                    lang = (
-                        sample.get("language", "unknown") if isinstance(sample, dict) else "unknown"
-                    )
-                    normalized_code = _WHITESPACE_RE.sub(" ", code).strip()
-                    if (
-                        len(code) < 250
-                        and lang != "unknown"
-                        and normalized_code
-                        and normalized_code not in seen_example_codes
-                        and not self._is_low_signal_code_snippet(code)
-                    ):
-                        example_candidates.append(
-                            (
-                                self._example_language_priority(lang),
-                                sample_index,
-                                lang,
-                                code.strip(),
-                            )
-                        )
-                        seen_example_codes.add(normalized_code)
-                        sample_index += 1
-                    if len(example_candidates) >= 60:
-                        break
-                if len(example_candidates) >= 60:
-                    break
-            if len(example_candidates) >= 60:
-                break
-
-        example_codes = [
-            (lang, code)
-            for _, _, lang, code in sorted(example_candidates, key=lambda item: (item[0], item[1]))[
-                :10
-            ]
-        ]
-
-        frontmatter = [
-            "---",
-            f"name: {display_slug}",
-            f"description: {description}",
-        ]
-
-        version = str(self.config.get("version", "")).strip()
-        if version:
-            frontmatter.append(f"version: {version}")
-
-        doc_version = str(self.config.get("doc_version", "")).strip()
-        if doc_version:
-            frontmatter.append(f"doc_version: {doc_version}")
-
-        frontmatter.append("---")
-
-        content = "\n".join(frontmatter) + "\n\n"
-        content += f"# {display_title} Skill\n\n"
-        content += f"{description}\n\n"
-        content += f"""## When to Use This Skill
-
-Use this skill when you need to:
-- understand {display_name} features, APIs, and workflows
-- find concrete code examples before implementing or debugging
-- navigate the official documentation quickly through categorized references
-
-## Quick Reference
-
-"""
-
-        # Add actual quick reference patterns
-        if example_codes:
-            content += "### High-Signal Examples\n\n"
-            for i, (lang, code) in enumerate(example_codes[:5], 1):
-                content += f"**Example {i}** ({lang}):\n```{lang}\n{code}\n```\n\n"
-
-        if quick_ref:
-            content += "### Key Usage Notes\n\n"
-            for i, pattern in enumerate(quick_ref[:8], 1):
-                desc = pattern.get("description", "Example pattern")
-                content += f"**Pattern {i}:** {desc}\n\n"
-                content += "```\n"
-                content += pattern.get("code", "")[:300].strip()
-                content += "\n```\n\n"
-        elif not example_codes:
-            content += (
-                "- Start with `references/getting_started.md` or `references/tutorials.md` for core workflows.\n"
-                "- Use `references/api.md` when you need direct API details.\n\n"
+        titles = list(
+            dict.fromkeys(
+                page["title"]
+                for pages in categories.values()
+                for page in pages
+                if page.get("title")
             )
+        )
+        description = self.config.get("description")
+        if not description:
+            first_page = next((page for pages in categories.values() for page in pages), {})
+            if titles and not first_page.get("raw_html"):
+                summary = ", ".join(" ".join(title.split())[:100] for title in titles[:3])
+                description = f"Consult the {display_name} documentation for {summary}."
+            else:
+                description = infer_description_from_docs(
+                    self.base_url, first_page.get("raw_html"), display_name
+                )
 
-        content += """## Reference Files
+        content = frontmatter(
+            display_name,
+            description,
+            version=str(self.config.get("version") or "").strip(),
+            doc_version=str(self.config.get("doc_version") or "").strip(),
+        )
+        content += f"# {display_title} Skill\n\n"
+        content += (
+            f"To understand {display_name} features, open the relevant reference below. "
+            "Check the page URL and version before applying an example.\n\n"
+        )
+        content += "## Reference Files\n\n"
+        for cat, pages in sorted(categories.items()):
+            label = cat.replace("_", " ").title()
+            topics = list(
+                dict.fromkeys(
+                    " ".join(page["title"].split())[:100] for page in pages if page.get("title")
+                )
+            )
+            if len(pages) == 1 and topics:
+                label = topics[0]
+                topics = [
+                    heading["text"]
+                    for heading in pages[0].get("headings", [])
+                    if heading.get("level") == "h2"
+                ]
+            link = reference_link(label, f"references/{cat}.md")
+            content += f"- {link}"
+            if topics:
+                content += " — " + ", ".join(topics[:3])
+            if len(topics) > 3:
+                content += f" (+{len(topics) - 3} more)"
+            content += "\n"
 
-This skill includes comprehensive documentation in `references/`:
-
-"""
-
-        for cat in sorted(categories.keys()):
-            content += f"- **{cat}.md** - {cat.replace('_', ' ').title()} documentation\n"
-
-        content += """
-Use `view` to read specific reference files when detailed information is needed.
-
-## Working with This Skill
-
-### Start Here
-Start with the getting_started or tutorials reference files for foundational concepts.
-
-### For Specific Features
-Use the appropriate category reference file (api, guides, etc.) for detailed information.
-
-### For Code Examples
-Use the high-signal examples above first, then open the matching reference file for full context.
-
-## Notes
-
-- This skill was automatically generated from official documentation
-- Reference files preserve the structure and examples from source docs
-- Code examples include language detection for better syntax highlighting
-- Quick reference entries are filtered to avoid low-signal placeholders and inline tokens
-
-## Updating
-
-To refresh this skill with updated documentation:
-1. Re-run the scraper with the same configuration
-2. The skill will be rebuilt with the latest information
-"""
+        selected = self._entry_examples(categories)
+        if selected:
+            content += "\n## High-Signal Examples\n"
+            for label, lang, code in selected:
+                if label:
+                    content += f"\n**{label}**\n"
+                content += "\n" + fenced_code(code, lang) + "\n"
+        elif quick_ref:
+            # Preserve unlabelled examples when no language was recognized.
+            content += "\n## Key Usage Notes\n"
+            for pattern in quick_ref[:3]:
+                content += f"\n{pattern['description']}\n\n" + fenced_code(pattern["code"]) + "\n"
 
         filepath = os.path.join(self.skill_dir, "SKILL.md")
         with open(filepath, "w", encoding="utf-8") as f:
             f.write(content)
 
-        logger.info("  ✓ SKILL.md (enhanced with %d examples)", len(example_codes))
+        logger.info("  ✓ SKILL.md (%d examples)", len(selected))
 
     def create_index(self, categories: dict[str, list[dict[str, Any]]]) -> None:
         """Create navigation index"""

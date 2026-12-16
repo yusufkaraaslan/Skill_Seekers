@@ -165,13 +165,16 @@ class ArchitecturalPatternDetector:
                 logger.warning(f"⚠️  Failed to initialize AI enhancer: {e}")
                 self.enhance_with_ai = False
 
-    def analyze(self, directory: Path, files_analysis: list[dict]) -> ArchitecturalReport:
+    def analyze(
+        self, directory: Path, files_analysis: list[dict], *, output_dir: Path | None = None
+    ) -> ArchitecturalReport:
         """
         Analyze codebase for architectural patterns.
 
         Args:
             directory: Root directory of codebase
             files_analysis: List of analyzed files from CodeAnalyzer
+            output_dir: Generated skill directory to prune if inside the source
 
         Returns:
             ArchitecturalReport with detected patterns
@@ -179,7 +182,7 @@ class ArchitecturalPatternDetector:
         logger.info(f"🏗️  Analyzing architectural patterns in {directory}")
 
         # Build directory structure map
-        dir_structure = self._analyze_directory_structure(directory)
+        dir_structure = self._analyze_directory_structure(directory, output_dir=output_dir)
 
         # Detect frameworks
         frameworks = self._detect_frameworks(directory, files_analysis)
@@ -208,23 +211,20 @@ class ArchitecturalPatternDetector:
         logger.info(f"✅ Detected {len(patterns)} architectural patterns")
         return report
 
-    def _analyze_directory_structure(self, directory: Path) -> dict[str, int]:
-        """Analyze directory structure and count files"""
-        structure = defaultdict(int)
+    def _analyze_directory_structure(
+        self, directory: Path, *, output_dir: Path | None = None
+    ) -> dict[str, int]:
+        """Count top-level and leaf directories using the same pruning as source analysis."""
+        from skill_seekers.cli.file_discovery import walk_project
 
-        for path in directory.rglob("*"):
-            if path.is_file():
-                # Get relative directory path
-                rel_dir = path.parent.relative_to(directory)
-                dir_name = str(rel_dir).lower()
-
-                # Extract top-level and leaf directory names
-                parts = Path(dir_name).parts
-                if parts:
-                    structure[parts[0]] += 1  # Top-level dir
-                    if len(parts) > 1:
-                        structure[parts[-1]] += 1  # Leaf dir
-
+        structure: dict[str, int] = defaultdict(int)
+        root = directory.resolve()
+        for current, files in walk_project(root, output_dir=output_dir):
+            parts = current.relative_to(root).parts
+            if parts and files:
+                structure[parts[0].lower()] += len(files)
+                if len(parts) > 1:
+                    structure[parts[-1].lower()] += len(files)
         return dict(structure)
 
     def _detect_frameworks(self, directory: Path, files: list[dict]) -> list[str]:

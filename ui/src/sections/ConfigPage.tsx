@@ -13,6 +13,7 @@ import { GenerateConfigForm } from '@/components/generate-config-form';
 import { usePayload } from '@/hooks/use-payload';
 import { api } from '@/lib/api';
 import type { ConfigDetail, Validation } from '@/lib/api';
+import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { useStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import {
@@ -63,18 +64,13 @@ function configSources(data: Record<string, unknown>): Record<string, unknown>[]
 // ── small shared presentation bits (mirrors SkillPage's private helpers) ────
 
 function CardTitle({ children }: { children: ReactNode }) {
-  return (
-    <div className="mb-3 flex items-center gap-2">
-      <span className="inline-block h-3.5 w-[3px] bg-primary shadow-[0_0_8px_hsl(187_92%_50%/0.8)]" />
-      <h3 className="font-mono-hud text-[12px] font-semibold uppercase tracking-[0.18em]">{children}</h3>
-    </div>
-  );
+  return <h2 className="panel-heading mb-3">{children}</h2>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1 min-w-0">
-      <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{label}</div>
+      <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">{label}</div>
       <div className="break-all text-[13px]">{children}</div>
     </div>
   );
@@ -83,8 +79,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5 px-4 py-3">
-      <span className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{label}</span>
-      <div className="font-mono-hud text-[13px]">{children}</div>
+      <span className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">{label}</span>
+      <div className="text-[13px]">{children}</div>
     </div>
   );
 }
@@ -92,7 +88,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 function Tag({ children, color }: { children: ReactNode; color: string }) {
   return (
     <span
-      className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 font-mono-hud text-[10px] uppercase tracking-wider whitespace-nowrap"
+      className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 text-xs whitespace-nowrap"
       style={{ color: `hsl(${color})`, borderColor: `hsl(${color} / 0.4)`, background: `hsl(${color} / 0.08)` }}
     >
       {children}
@@ -130,17 +126,7 @@ export default function ConfigPage({ id }: { id: string }) {
   const [pinnedRevision, setPinnedRevision] = useState('');
 
   const dirty = editingJson && data !== null && jsonDraft !== JSON.stringify(data.data, null, 2);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-  // beforeunload only covers a full page load. Client-side navigation (sidebar,
-  // header search, breadcrumb) reads this instead.
-  const { setDirty } = store;
-  useEffect(() => { setDirty(dirty); }, [dirty, setDirty]);
-  useEffect(() => () => setDirty(false), [setDirty]);
+  useUnsavedChanges(dirty);
 
   // Estimate/sync-check/push/submit/generate all run as background jobs whose
   // results only land once the job finishes and rewrites the config's
@@ -207,8 +193,8 @@ export default function ConfigPage({ id }: { id: string }) {
   };
 
   return (
-    <div className="space-y-4 animate-flicker">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 font-mono-hud text-[11px] uppercase tracking-[0.15em]">
+    <div className="space-y-4">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs">
         <button onClick={() => { if (store.confirmLeave()) navigate('/configs'); }} className="text-primary hover:underline">‹ Configs</button>
         <span className="text-muted-foreground">/ {data.name}</span>
       </nav>
@@ -216,7 +202,7 @@ export default function ConfigPage({ id }: { id: string }) {
       <Panel className="p-5">
         {/* ── header ── */}
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/[0.08] font-mono-hud text-lg text-primary/80">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/[0.08] text-lg text-primary/80">
             <FileJson className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -224,24 +210,24 @@ export default function ConfigPage({ id }: { id: string }) {
               <h1 className="text-xl font-semibold tracking-tight">{data.name}</h1>
               <Tag color="217 12% 55%">{data.source}</Tag>
               <Tag color={ORIGIN_STYLE[data.origin] ?? '217 12% 55%'}>{data.origin}</Tag>
-              <span className="font-mono-hud text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {data.framework} · v{data.version} · fetched from {data.source}
               </span>
             </div>
             {description && <p className="mt-1.5 max-w-[720px] text-[13px] text-muted-foreground">{description}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={store.pending} onClick={() => store.buildConfig(data.path, data.name)} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Wand2 className="mr-1.5 h-3.5 w-3.5" /> Build skill
+            <Button size="sm" disabled={store.pending} onClick={() => store.buildConfig(data.path, data.name)} className="text-xs">
+              <Wand2 className="size-4" /> Build skill
             </Button>
-            <Button size="sm" variant="outline" onClick={() => changeTab('validate')} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Validate
+            <Button size="sm" variant="outline" onClick={() => changeTab('validate')} className="text-xs">
+              <CheckCircle2 className="size-4" /> Validate
             </Button>
-            <Button size="sm" variant="outline" onClick={() => changeTab('estimate')} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Gauge className="mr-1.5 h-3.5 w-3.5" /> Estimate
+            <Button size="sm" variant="outline" onClick={() => changeTab('estimate')} className="text-xs">
+              <Gauge className="size-4" /> Estimate
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setSplitOpen(true)} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Scissors className="mr-1.5 h-3.5 w-3.5" /> Split
+            <Button size="sm" variant="outline" onClick={() => setSplitOpen(true)} className="text-xs">
+              <Scissors className="size-4" /> Split
             </Button>
           </div>
         </div>
@@ -281,7 +267,7 @@ export default function ConfigPage({ id }: { id: string }) {
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-2 font-mono-hud text-[11px] uppercase tracking-[0.12em] text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  className="flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
                 >
                   {label}
                 </TabsTrigger>
@@ -330,27 +316,27 @@ export default function ConfigPage({ id }: { id: string }) {
 
       {/* ── split ── */}
       <Dialog open={splitOpen} onOpenChange={(open) => { if (!open && !store.pending) setSplitOpen(false); }}>
-        <DialogContent className="!fixed hud-panel border-border sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-mono-hud text-sm uppercase tracking-[0.2em] text-primary">// split {data.name}</DialogTitle>
+            <DialogTitle>Split {data.name}</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Splits this config into several smaller configs by strategy, written into the configs library.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">strategy</div>
+              <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">strategy</div>
               <select
                 aria-label="Split strategy"
                 value={splitStrategy}
                 onChange={(e) => setSplitStrategy(e.target.value as (typeof SPLIT_STRATEGIES)[number])}
-                className="h-8 w-full rounded border border-border bg-secondary/40 px-2 font-mono-hud text-xs outline-none focus:border-primary/50"
+                className="h-8 w-full rounded border border-border bg-secondary/40 px-2 text-xs outline-none focus:border-primary/50"
               >
                 {SPLIT_STRATEGIES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
             <div className="space-y-1">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">target pages per split</div>
+              <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">target pages per split</div>
               <Input
                 aria-label="Target pages"
                 type="number"
@@ -358,18 +344,18 @@ export default function ConfigPage({ id }: { id: string }) {
                 max={100000}
                 value={splitTarget}
                 onChange={(e) => setSplitTarget(Number(e.target.value))}
-                className="h-8 font-mono-hud text-xs"
+                className="h-8 text-xs"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSplitOpen(false)} className="font-mono-hud text-xs">Cancel</Button>
+            <Button variant="ghost" onClick={() => setSplitOpen(false)} className="text-xs">Cancel</Button>
             <Button
               disabled={store.pending}
               onClick={async () => {
                 if (await store.splitConfig(id, { strategy: splitStrategy, target_pages: splitTarget })) setSplitOpen(false);
               }}
-              className="font-mono-hud text-xs uppercase tracking-wider"
+              className="text-xs"
             >
               Split
             </Button>
@@ -386,7 +372,7 @@ function OverviewTab({ config, onNavigate }: { config: ConfigDetail; onNavigate:
   const sources = configSources(config.data);
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="overflow-hidden">
+      <Panel className="overflow-hidden">
         <div className="p-4 pb-0"><CardTitle>Sources</CardTitle></div>
         {sources.length === 0 ? (
           <p className="px-4 pb-4 text-xs text-muted-foreground">This config carries no sources yet — add one from the JSON tab.</p>
@@ -394,10 +380,10 @@ function OverviewTab({ config, onNavigate }: { config: ConfigDetail; onNavigate:
           <div className="overflow-x-auto" role="region" aria-label="Config sources" tabIndex={0}>
             <table className="w-full min-w-[520px] text-sm">
               <thead>
-                <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                  <th className="px-3 py-2.5 text-left font-medium">type</th>
-                  <th className="px-3 py-2.5 text-left font-medium">target</th>
-                  <th className="px-3 py-2.5 text-left font-medium">limits</th>
+                <tr className="border-b border-border text-xs text-muted-foreground">
+                  <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">type</th>
+                  <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">target</th>
+                  <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">limits</th>
                 </tr>
               </thead>
               <tbody>
@@ -409,9 +395,9 @@ function OverviewTab({ config, onNavigate }: { config: ConfigDetail; onNavigate:
                     .filter(Boolean).join(' · ') || '—';
                   return (
                     <tr key={i} className="border-b border-border/60">
-                      <td className="px-3 py-2.5 font-mono-hud text-[11px] uppercase tracking-wider text-primary">{readString(s, 'type') || '—'}</td>
-                      <td className="break-all px-3 py-2.5 font-mono-hud text-[12px]">{target}</td>
-                      <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{limits}</td>
+                      <td className="px-3 py-2.5 text-xs text-primary">{readString(s, 'type') || '—'}</td>
+                      <td className="break-all px-3 py-2.5 text-xs">{target}</td>
+                      <td className="px-3 py-2.5 text-xs text-muted-foreground">{limits}</td>
                     </tr>
                   );
                 })}
@@ -421,19 +407,19 @@ function OverviewTab({ config, onNavigate }: { config: ConfigDetail; onNavigate:
         )}
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Used by</CardTitle>
         {config.usedBy.length === 0 && <p className="text-xs text-muted-foreground">No skill in this workspace was built from this config yet.</p>}
         <div className="space-y-1.5">
           {config.usedBy.map((u) => (
-            <button key={u.id} onClick={() => onNavigate(`/skills/${encodeURIComponent(u.id)}`)} className="block font-mono-hud text-[13px] text-primary hover:underline">
+            <button key={u.id} onClick={() => onNavigate(`/skills/${encodeURIComponent(u.id)}`)} className="block text-[13px] text-primary hover:underline">
               {u.name}
             </button>
           ))}
         </div>
       </Panel>
 
-      <Panel corners={false} className="p-4 lg:col-span-2">
+      <Panel className="p-4 lg:col-span-2">
         <CardTitle>Lifecycle</CardTitle>
         <ul className="space-y-2 text-[13px]">
           <li>
@@ -475,23 +461,23 @@ function JsonTab({ config, editing, draft, jsonError, onDraft, onEdit, onCancel,
   const { pending } = useStore();
 
   return (
-    <Panel corners={false} className="p-4">
+    <Panel className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <CardTitle>Config JSON</CardTitle>
-        <span className="font-mono-hud text-[10px] text-muted-foreground">revision {config.revision.slice(0, 8)}…</span>
+        <span className="text-xs text-muted-foreground">revision {config.revision.slice(0, 8)}…</span>
         <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => copyText(JSON.stringify(config.data, null, 2))} className="font-mono-hud text-[11px] uppercase tracking-wider">
-            <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy
+          <Button size="sm" variant="outline" onClick={() => copyText(JSON.stringify(config.data, null, 2))} className="text-xs">
+            <Copy className="size-4" /> Copy
           </Button>
           {!editing && (
-            <Button size="sm" disabled={pending} onClick={onEdit} className="font-mono-hud text-[11px] uppercase tracking-wider">
-              <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+            <Button size="sm" disabled={pending} onClick={onEdit} className="text-xs">
+              <Pencil className="size-4" /> Edit
             </Button>
           )}
           {editing && (
             <>
-              <Button size="sm" variant="outline" disabled={pending} onClick={onCancel} className="font-mono-hud text-[11px] uppercase tracking-wider">Cancel</Button>
-              <Button size="sm" disabled={pending} onClick={onSave} className="font-mono-hud text-[11px] uppercase tracking-wider">Save</Button>
+              <Button size="sm" variant="outline" disabled={pending} onClick={onCancel} className="text-xs">Cancel</Button>
+              <Button size="sm" disabled={pending} onClick={onSave} className="text-xs">Save</Button>
             </>
           )}
         </div>
@@ -504,10 +490,10 @@ function JsonTab({ config, editing, draft, jsonError, onDraft, onEdit, onCancel,
           value={draft}
           onChange={(e) => onDraft(e.target.value)}
           spellCheck={false}
-          className="min-h-96 w-full rounded border border-border bg-background p-3 font-mono-hud text-sm outline-none focus:border-primary/50"
+          className="min-h-96 w-full rounded border border-border bg-background p-3 font-mono text-sm outline-none focus:border-primary/50"
         />
       ) : (
-        <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-4 font-mono-hud text-sm">
+        <pre tabIndex={0} className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-black/30 p-4 font-mono text-sm">
           {JSON.stringify(config.data, null, 2)}
         </pre>
       )}
@@ -523,7 +509,7 @@ function JsonTab({ config, editing, draft, jsonError, onDraft, onEdit, onCancel,
 function ValidateTab({ id, validation, onValidated }: { id: string; validation: Validation; onValidated: () => void }) {
   const store = useStore();
   return (
-    <Panel corners={false} className="p-4">
+    <Panel className="p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <CardTitle>Validation</CardTitle>
         <div className="ml-auto">
@@ -531,9 +517,9 @@ function ValidateTab({ id, validation, onValidated }: { id: string; validation: 
             size="sm"
             disabled={store.pending}
             onClick={async () => { if (await store.validateConfig(id)) onValidated(); }}
-            className="font-mono-hud text-[11px] uppercase tracking-wider"
+            className="text-xs"
           >
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Re-validate
+            <RefreshCw className="size-4" /> Re-validate
           </Button>
         </div>
       </div>
@@ -577,14 +563,14 @@ function EstimateTab({ id, lastEstimate }: { id: string; lastEstimate: Record<st
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Run a page-count estimate</CardTitle>
         <p className="mb-3 text-xs text-muted-foreground">
           Crawls a bounded sample of the documentation source(s) to project the full page count before committing to a full scrape.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">max discovery</div>
+            <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">max discovery</div>
             <Input
               aria-label="Max discovery"
               type="number"
@@ -592,11 +578,11 @@ function EstimateTab({ id, lastEstimate }: { id: string; lastEstimate: Record<st
               max={5000}
               value={maxDiscovery}
               onChange={(e) => setMaxDiscovery(Number(e.target.value))}
-              className="h-8 font-mono-hud text-xs"
+              className="h-8 text-xs"
             />
           </div>
           <div className="space-y-1">
-            <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">timeout (s)</div>
+            <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">timeout (s)</div>
             <Input
               aria-label="Timeout seconds"
               type="number"
@@ -604,20 +590,20 @@ function EstimateTab({ id, lastEstimate }: { id: string; lastEstimate: Record<st
               max={300}
               value={timeoutSecs}
               onChange={(e) => setTimeoutSecs(Number(e.target.value))}
-              className="h-8 font-mono-hud text-xs"
+              className="h-8 text-xs"
             />
           </div>
         </div>
         <Button
-          className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+          className="mt-3 w-full text-xs"
           disabled={store.pending}
           onClick={() => store.estimateConfig(id, { max_discovery: maxDiscovery, timeout: timeoutSecs })}
         >
-          <Gauge className="mr-1.5 h-3.5 w-3.5" /> Run estimate
+          <Gauge className="size-4" /> Run estimate
         </Button>
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Last estimate</CardTitle>
         {!lastEstimate && <p className="text-xs text-muted-foreground">No estimate has been run for this config yet.</p>}
         {lastEstimate && (
@@ -673,7 +659,7 @@ function SyncTab({ id, syncSettings, sync, onChanged }: {
 
   return (
     <div className="space-y-4">
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Watch upstream</CardTitle>
         <div className="flex flex-wrap items-center gap-3">
           <Switch aria-label="Watch upstream docs for changes" checked={enabled} disabled={store.pending} onCheckedChange={toggle} />
@@ -684,7 +670,7 @@ function SyncTab({ id, syncSettings, sync, onChanged }: {
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <div className="mb-1.5 font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">check interval</div>
+            <div className="mb-1.5 text-xs text-muted-foreground">check interval</div>
             <div className="flex flex-wrap gap-1.5">
               {SYNC_INTERVALS.map((opt) => (
                 <button
@@ -693,7 +679,7 @@ function SyncTab({ id, syncSettings, sync, onChanged }: {
                   disabled={!enabled || store.pending}
                   onClick={() => changeInterval(opt)}
                   className={cn(
-                    'rounded border px-2.5 py-1 font-mono-hud text-[11px] capitalize transition-colors disabled:opacity-40',
+                    'rounded border px-2.5 py-1 text-xs capitalize transition-colors disabled:opacity-40',
                     intervalChoice === opt ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground',
                   )}
                 >
@@ -701,26 +687,26 @@ function SyncTab({ id, syncSettings, sync, onChanged }: {
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
+            <p className="mt-1.5 text-xs text-muted-foreground">
               Schedule is saved for a future scheduler; checks run when you press Check now.
             </p>
           </div>
           <div className="space-y-1.5">
-            <label className="flex items-center gap-2.5 font-mono-hud text-[11px] text-foreground/80 cursor-pointer select-none">
+            <label className="flex items-center gap-2.5 text-xs text-foreground/80 cursor-pointer select-none">
               <Checkbox checked={autoRebuild} disabled={!enabled || store.pending} onCheckedChange={(v) => toggleAutoRebuild(v === true)} />
               auto-rebuild the skill when upstream changes
             </label>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Saved for a future scheduler; checks run when you press Check now.
             </p>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3">
-          <Button size="sm" variant="outline" disabled={store.pending} onClick={checkNow} className="font-mono-hud text-[11px] uppercase tracking-wider">
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Check now
+          <Button size="sm" variant="outline" disabled={store.pending} onClick={checkNow} className="text-xs">
+            <RefreshCw className="size-4" /> Check now
           </Button>
-          <span className="font-mono-hud text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {checkedAt
               ? `last checked ${checkedAt}${status ? ` · ${status}` : ''}${totalChanges !== null ? ` · ${totalChanges} change(s) lifetime` : ''}`
               : 'never checked'}
@@ -728,7 +714,7 @@ function SyncTab({ id, syncSettings, sync, onChanged }: {
         </div>
       </Panel>
 
-      <Panel corners={false} className="overflow-hidden">
+      <Panel className="overflow-hidden">
         <div className="p-4 pb-0"><CardTitle>Detected changes</CardTitle></div>
         {changes.length === 0 ? (
           <p className="px-4 pb-4 text-xs text-muted-foreground">No changes recorded by the last check.</p>
@@ -736,18 +722,18 @@ function SyncTab({ id, syncSettings, sync, onChanged }: {
           <div className="overflow-x-auto" role="region" aria-label="Sync changes" tabIndex={0}>
             <table className="w-full min-w-[520px] text-sm">
               <thead>
-                <tr className="border-b border-border font-mono-hud text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                  <th className="px-3 py-2.5 text-left font-medium">url</th>
-                  <th className="px-3 py-2.5 text-left font-medium">change</th>
-                  <th className="px-3 py-2.5 text-left font-medium">detected</th>
+                <tr className="border-b border-border text-xs text-muted-foreground">
+                  <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">url</th>
+                  <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">change</th>
+                  <th className="px-3 py-2.5 text-left font-medium first-letter:uppercase">detected</th>
                 </tr>
               </thead>
               <tbody>
                 {changes.map((c, i) => (
                   <tr key={i} className="border-b border-border/60">
-                    <td className="break-all px-3 py-2.5 font-mono-hud text-[12px]">{readString(c, 'url')}</td>
-                    <td className="px-3 py-2.5 font-mono-hud text-[11px] uppercase text-muted-foreground">{readString(c, 'change_type')}</td>
-                    <td className="px-3 py-2.5 font-mono-hud text-[11px] text-muted-foreground">{readString(c, 'detected_at')}</td>
+                    <td className="break-all px-3 py-2.5 text-xs">{readString(c, 'url')}</td>
+                    <td className="px-3 py-2.5 text-xs uppercase text-muted-foreground">{readString(c, 'change_type')}</td>
+                    <td className="px-3 py-2.5 text-xs text-muted-foreground">{readString(c, 'detected_at')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -773,7 +759,7 @@ function PushSubmitTab({ id, valid }: { id: string; valid: boolean }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Push to a config source</CardTitle>
         <p className="mb-3 text-xs text-muted-foreground">
           Commits this file into one of your registered git config sources. The official registry is read-only here — use Submit for that.
@@ -783,68 +769,68 @@ function PushSubmitTab({ id, valid }: { id: string; valid: boolean }) {
         ) : (
           <>
             <div className="space-y-1">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">destination</div>
+              <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">destination</div>
               <select
                 aria-label="Push destination"
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
-                className="h-8 w-full rounded border border-border bg-secondary/40 px-2 font-mono-hud text-xs outline-none focus:border-primary/50"
+                className="h-8 w-full rounded border border-border bg-secondary/40 px-2 text-xs outline-none focus:border-primary/50"
               >
                 {pushable.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
             <div className="mt-3 space-y-1">
-              <div className="font-mono-hud text-[10px] uppercase tracking-[0.2em] text-muted-foreground">note (job log only)</div>
+              <div className="text-[13px] font-medium text-muted-foreground first-letter:uppercase">note (job log only)</div>
               <Input
                 aria-label="Push note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="not a commit message — recorded in the job log"
-                className="h-8 font-mono-hud text-xs"
+                className="h-8 text-xs"
               />
             </div>
-            <label className="mt-3 flex items-center gap-2.5 font-mono-hud text-[11px] text-foreground/80 cursor-pointer select-none">
+            <label className="mt-3 flex items-center gap-2.5 text-xs text-foreground/80 cursor-pointer select-none">
               <Checkbox checked={branch} onCheckedChange={(v) => setBranch(v === true)} />
               create a branch instead of pushing directly
             </label>
             <Button
-              className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+              className="mt-3 w-full text-xs"
               disabled={store.pending || !source}
               onClick={() => store.pushConfig(id, { source, message: note, branch })}
             >
-              <GitBranch className="mr-1.5 h-3.5 w-3.5" /> Push → {source || '…'}
+              <GitBranch className="size-4" /> Push → {source || '…'}
             </Button>
           </>
         )}
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Submit to community registry</CardTitle>
         <p className="mb-3 text-xs text-muted-foreground">Files a GitHub issue with this config for maintainers to review and add to the official registry.</p>
         <div className="space-y-2">
           <div className="flex items-center justify-between rounded border border-border bg-secondary/30 px-3 py-2">
             <span className="text-[13px]">GITHUB_TOKEN</span>
-            <span className={cn('font-mono-hud text-[10px]', githubTokenSet ? 'text-[hsl(152_60%_50%)]' : 'text-destructive')}>
+            <span className={cn('text-xs', githubTokenSet ? 'text-[hsl(152_60%_50%)]' : 'text-destructive')}>
               {githubTokenSet ? 'set' : 'missing'}
             </span>
           </div>
           <div className="flex items-center justify-between rounded border border-border bg-secondary/30 px-3 py-2">
             <span className="text-[13px]">Validation</span>
-            <span className={cn('font-mono-hud text-[10px]', valid ? 'text-[hsl(152_60%_50%)]' : 'text-destructive')}>
+            <span className={cn('text-xs', valid ? 'text-[hsl(152_60%_50%)]' : 'text-destructive')}>
               {valid ? 'valid' : 'invalid'}
             </span>
           </div>
         </div>
-        <label className="mt-3 flex items-center gap-2.5 font-mono-hud text-[11px] text-foreground/80 cursor-pointer select-none">
+        <label className="mt-3 flex items-center gap-2.5 text-xs text-foreground/80 cursor-pointer select-none">
           <Checkbox checked={probe} onCheckedChange={(v) => setProbe(v === true)} />
           probe URLs before submitting
         </label>
         <Button
-          className="mt-3 w-full font-mono-hud text-[11px] uppercase tracking-wider"
+          className="mt-3 w-full text-xs"
           disabled={store.pending || !githubTokenSet || !valid}
           onClick={() => store.submitConfig(id, probe)}
         >
-          <Rocket className="mr-1.5 h-3.5 w-3.5" /> Submit to registry
+          <Rocket className="size-4" /> Submit to registry
         </Button>
         {!githubTokenSet && <p className="mt-2 text-xs text-muted-foreground">Add GITHUB_TOKEN in Settings to enable submission.</p>}
         {!valid && <p className="mt-2 text-xs text-muted-foreground">Fix validation errors before submitting to the registry.</p>}
@@ -858,12 +844,12 @@ function PushSubmitTab({ id, valid }: { id: string; valid: boolean }) {
 function GenerateTab() {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>Generate a config with AI</CardTitle>
         <GenerateConfigForm />
       </Panel>
 
-      <Panel corners={false} className="p-4">
+      <Panel className="p-4">
         <CardTitle>What happens next</CardTitle>
         <ol className="list-decimal space-y-2 pl-4 text-xs text-muted-foreground">
           <li>An AI pass drafts a unified config JSON for the source.</li>
