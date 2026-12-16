@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from skill_seekers.cli.adaptors.opencode import OpenCodeAdaptor
-from skill_seekers.cli.skill_markdown import split_frontmatter
+from skill_seekers.cli.skill_markdown import read_frontmatter, split_frontmatter
 
 
 class OpenCodeSkillSplitter:
@@ -280,14 +280,10 @@ class OpenCodeSkillConverter:
 
         raw = skill_md.read_text(encoding="utf-8")
 
-        # Parse frontmatter
-        frontmatter = {}
+        # Read quoted and multiline descriptions exactly as the marketplace does.
+        frontmatter = read_frontmatter(raw)
         header, content = split_frontmatter(raw)
         if header is not None:
-            for line in header.strip().splitlines():
-                if ":" in line:
-                    key, _, value = line.partition(":")
-                    frontmatter[key.strip()] = value.strip()
             content = content.strip()
 
         # Read references
@@ -300,9 +296,9 @@ class OpenCodeSkillConverter:
                         references[ref_file.name] = ref_file.read_text(encoding="utf-8")
 
         return {
-            "name": frontmatter.get("name", source_dir.name),
-            "description": frontmatter.get("description", ""),
-            "version": frontmatter.get("version", "1.0.0"),
+            "name": str(frontmatter.get("name") or source_dir.name),
+            "description": str(frontmatter.get("description") or ""),
+            "version": str(frontmatter.get("version", "1.0.0")),
             "content": content,
             "references": references,
             "metadata": frontmatter,

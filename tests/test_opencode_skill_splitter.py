@@ -176,6 +176,19 @@ class TestOpenCodeSkillConverter(unittest.TestCase):
             self.assertIn("guide.md", data["references"])
             self.assertEqual(data["source_format"], "opencode")
 
+    def test_import_uses_yaml_description(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "SKILL.md").write_text(
+                "---\nname: 'demo'\ndescription: |-\n  Left\n  ---\n  Right\nversion: 2.1\n---\n\n# Usage\n",
+                encoding="utf-8",
+            )
+            result = OpenCodeSkillConverter.import_opencode_skill(source)
+            self.assertEqual(result["description"], "Left\n---\nRight")
+            self.assertEqual(result["name"], "demo")
+            self.assertEqual(result["version"], "2.1")
+            self.assertEqual(result["content"], "# Usage")
+
     def test_import_opencode_skill_no_frontmatter(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill_dir = Path(tmp) / "plain-skill"
