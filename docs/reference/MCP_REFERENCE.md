@@ -355,39 +355,19 @@ upload_skill(skill_zip="output/react.zip", target="claude")
 
 #### enhance_skill
 
-AI-powered enhancement of SKILL.md.
+Pass `skill_dir` for the folder containing `SKILL.md`. The default `mode="local"` uses a local coding agent, even when a provider is configured. With `mode="api"`, the provider receives instructions and reference material. Set `target` explicitly for `teamorouter`, `straitly` or `litellm` and use `model` to override the gateway default. Use server-side credentials where possible. LiteLLM can use the routed provider's credentials.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `skill_directory` | string | Yes | Path to skill directory |
-| `mode` | string | No | API or LOCAL (default: auto) |
-| `workflow` | string | No | Workflow preset name |
-
-**Returns:** Enhancement result
-
-```json
-{
-  "success": true,
-  "mode": "LOCAL",
-  "skill_md_lines": 450
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Enhance the React skill"
-"Enhance with security-focus workflow"
-"Run enhancement in API mode"
+enhance_skill(skill_dir="output/react")
+enhance_skill(skill_dir="output/react", mode="api", target="straitly")
+enhance_skill(skill_dir="output/react", mode="api", target="litellm", model="vertex_ai/gemini-2.5-flash")
 ```
 
----
+The tool returns a text report. Review the updated `SKILL.md` before sharing or publishing it.
 
 #### install_skill
 
-Fetch or read a config, scrape, enhance and package. Choose either `config_name` for a registered preset or `config_path` for a local JSON file. Set `destination` to control the output directory. Provider delivery requires `auto_upload=true`. This option defaults to `false` and controls the delivery step only. Use `dry_run=true` to preview the workflow.
+Fetch or read a config, scrape, enhance and package. Choose either `config_name` for a registered preset or `config_path` for a local JSON file. Set `destination` to control the output directory. Provider delivery requires `auto_upload=true`. This option defaults to `false` and controls the delivery step only. Use `dry_run=true` with a local config to preview its `marketplace_targets`. If delivery fails after packaging, the workflow retains the package, attempts the other requested marketplaces and reports the failed steps. A missing provider key skips that step during installation. For a job that must fail on a missing credential, use `package_skill(skill_dir="output/react", target="straitly", auto_upload=True, json_output=True)` and check `ok`.
 
 ```python
 install_skill(config_name="react", destination="build", dry_run=True)

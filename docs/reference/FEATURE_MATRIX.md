@@ -9,16 +9,19 @@ Complete feature support across all platforms and skill modes.
 | **Claude AI** | ZIP | ✅ Anthropic API | ✅ Sonnet 4 | ANTHROPIC_API_KEY |
 | **Google Gemini** | tar.gz | ✅ Files API | ✅ Gemini 2.0 | GOOGLE_API_KEY |
 | **OpenAI ChatGPT** | ZIP | ✅ Responses API | ✅ GPT-4o | OPENAI_API_KEY |
-| **MiniMax** | ZIP | ❌ Manual | ❌ None | None |
-| **OpenCode** | ZIP | ❌ Manual | ❌ None | None |
-| **Kimi** | ZIP | ❌ Manual | ❌ None | None |
-| **DeepSeek** | ZIP | ❌ Manual | ❌ None | None |
-| **Qwen** | ZIP | ❌ Manual | ❌ None | None |
-| **OpenRouter** | ZIP | ❌ Manual | ❌ None | None |
+| **MiniMax** | ZIP | ✅ API validation only | ✅ Yes | MINIMAX_API_KEY |
+| **OpenCode** | Directory | ❌ Manual | ❌ None | None |
+| **Kimi** | ZIP | ✅ API validation only | ✅ Yes | MOONSHOT_API_KEY |
+| **DeepSeek** | ZIP | ✅ API validation only | ✅ Yes | DEEPSEEK_API_KEY |
+| **Qwen** | ZIP | ✅ API validation only | ✅ Yes | DASHSCOPE_API_KEY |
+| **OpenRouter** | ZIP | ✅ API validation only | ✅ Yes | OPENROUTER_API_KEY |
 | **Requesty** | ZIP | ✅ API validation only | ✅ Yes | REQUESTY_API_KEY (validation/enhancement) |
 | **TeamoRouter** | ZIP | ✅ API validation only | ✅ Yes | TEAMOROUTER_API_KEY (validation/enhancement) |
-| **Together AI** | ZIP | ❌ Manual | ❌ None | None |
-| **Fireworks AI** | ZIP | ❌ Manual | ❌ None | None |
+| **Straitly** | ZIP | ✅ API validation only | ✅ Yes | STRAITLY_API_KEY (validation/enhancement) |
+| **Atlas Cloud** | ZIP | ✅ API validation only | ✅ Yes | ATLAS_API_KEY (validation/enhancement) |
+| **LiteLLM** | ZIP | ✅ API validation only | ✅ Yes | Routed provider credentials |
+| **Together AI** | ZIP | ✅ API validation only | ✅ Yes | TOGETHER_API_KEY |
+| **Fireworks AI** | ZIP | ✅ API validation only | ✅ Yes | FIREWORKS_API_KEY |
 | **IBM Bob** | Directory | ❌ Manual | ❌ None | None |
 | **LangChain** | JSON | ❌ Manual | ❌ None | None |
 | **LlamaIndex** | JSON | ❌ Manual | ❌ None | None |
@@ -30,10 +33,7 @@ Complete feature support across all platforms and skill modes.
 | **Qdrant** | Vectors | ❌ Manual | ❌ None | None |
 | **Generic Markdown** | ZIP | ❌ Manual | ❌ None | None |
 
-Requesty and TeamoRouter packaging is local and does not require an API key. Their `upload` command
-validates the packaged system instructions with a chat request; it does not store
-a hosted skill or upload the reference files. Enhancement sends the skill content
-and reference documentation to the platform using `REQUESTY_API_KEY` or `TEAMOROUTER_API_KEY`.
+Requesty, TeamoRouter and Straitly package locally without a key. With `upload`, the gateway receives the packaged system instructions for a chat validation request. The reference files stay local and no hosted skill is created. Enhancement sends instructions and reference documentation to the selected provider. Use `REQUESTY_API_KEY`, `TEAMOROUTER_API_KEY` or `STRAITLY_API_KEY` for provider calls.
 
 ## Skill Mode Support
 
@@ -368,7 +368,7 @@ A:
 - **Gemini:** Choose if you need long context (1M tokens) or grounding
 - **OpenAI:** Choose if you need vector search and semantic retrieval
 - **MiniMax/Kimi/DeepSeek/Qwen:** Choose for Chinese LLM ecosystem compatibility
-- **OpenRouter/Requesty/TeamoRouter/Together/Fireworks:** Choose for multi-model routing or open-source model access
+- **OpenRouter/Requesty/TeamoRouter/Straitly/Together/Fireworks:** Choose for multi-model routing or open-source model access
 - **Markdown:** Choose for universal compatibility or offline use
 
 **Q: Can I enhance a skill for different platforms?**

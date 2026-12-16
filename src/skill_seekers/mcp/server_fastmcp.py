@@ -857,7 +857,7 @@ async def package_skill(
 
     Args:
         skill_dir: Path to skill directory to package (e.g., output/react/)
-        target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai, markdown
+        target: Registered target or 'auto'. Choose gateways explicitly.
         auto_upload: Explicitly request upload or validation (default false).
         json_output: Return the CLI package report as JSON.
         model: Optional provider model to store in the package.
@@ -883,7 +883,7 @@ async def package_skill(
 
 
 @safe_tool_decorator(
-    description="Upload skill package to target LLM platform API. Requires platform-specific API key. Supports: claude (Anthropic Skills API), gemini (Google Files API), openai (Responses API file search). Does NOT support markdown."
+    description="Upload a package or validate its instructions. Targets such as teamorouter, straitly and litellm use chat validation without creating a hosted skill."
 )
 async def upload_skill(
     skill_zip: str,
@@ -895,11 +895,11 @@ async def upload_skill(
 
     Args:
         skill_zip: Path to skill package (.zip or .tar.gz, e.g., output/react.zip)
-        target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai
-        api_key: Optional API key (uses env var if not provided: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY)
+        target: Registered target or 'auto'. Choose gateways explicitly.
+        api_key: Optional provider key. Prefer credentials configured on the server.
 
     Returns:
-        Upload results with skill ID and platform URL.
+        Delivery status or the outcome of chat validation.
     """
     if target == "auto":
         from skill_seekers.cli.agent_client import AgentClient
@@ -919,22 +919,24 @@ async def upload_skill(
 
 
 @safe_tool_decorator(
-    description="Enhance SKILL.md with AI using target platform's model. Local mode uses AI coding agent (no API key). API mode uses platform API (requires key). Transforms basic templates into comprehensive 500+ line guides with examples."
+    description="Enhance SKILL.md with a local coding agent by default. For a provider request, set mode=api and select a target such as teamorouter, straitly or litellm. An optional model overrides the gateway default."
 )
 async def enhance_skill(
     skill_dir: str,
     target: str = "auto",
     mode: str = "local",
     api_key: str | None = None,
+    model: str | None = None,
 ) -> str:
     """
     Enhance SKILL.md with AI.
 
     Args:
         skill_dir: Path to skill directory containing SKILL.md (e.g., output/react/)
-        target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai
+        target: Registered target or 'auto'. Choose gateways explicitly.
         mode: Enhancement mode (default: 'local'). Options: local (AI coding agent, no API), api (uses platform API)
-        api_key: Optional API key for 'api' mode (uses env var if not provided: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY)
+        api_key: Optional provider key. Prefer credentials configured on the server.
+        model: Optional model override for API enhancement on supported targets.
 
     Returns:
         Enhancement results with backup location.
@@ -950,6 +952,8 @@ async def enhance_skill(
     }
     if api_key:
         args["api_key"] = api_key
+    if model:
+        args["model"] = model
 
     result = await enhance_skill_impl(args)
     if isinstance(result, list) and result:
@@ -979,7 +983,7 @@ async def install_skill(
         auto_upload: Explicitly request upload or validation (default false).
         unlimited: Remove page limits during scraping (default: false). WARNING: Can take hours for large sites.
         dry_run: Preview workflow without executing (default: false). Shows all phases that would run.
-        target: Target LLM platform (default: 'auto'). Options: auto, claude, gemini, openai, markdown. Requires corresponding API key: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY.
+        target: Registered target or 'auto'. Choose gateways explicitly.
 
     Returns:
         Workflow results with all phase statuses.

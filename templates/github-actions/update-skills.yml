@@ -42,6 +42,7 @@ on:
           - openrouter
           - requesty
           - teamorouter
+          - straitly
           - litellm
           - together
           - fireworks

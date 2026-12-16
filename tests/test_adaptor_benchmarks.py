@@ -418,6 +418,7 @@ class TestCrossPlatformPackageSizes(unittest.TestCase):
             "openrouter",
             "requesty",
             "teamorouter",
+            "straitly",
             "litellm",
             "together",
             "fireworks",
