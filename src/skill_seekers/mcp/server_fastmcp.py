@@ -843,12 +843,14 @@ async def scrape_generic(
 
 
 @safe_tool_decorator(
-    description="Package skill directory into platform-specific format (ZIP for Claude/OpenAI/Markdown, tar.gz for Gemini). Supports all platforms: claude, gemini, openai, markdown. Automatically uploads if platform API key is set."
+    description="Package a skill locally. Set auto_upload=true to request delivery or chat validation. Set json_output=true for the path, model and outcome."
 )
 async def package_skill(
     skill_dir: str,
     target: str = "auto",
-    auto_upload: bool = True,
+    auto_upload: bool = False,
+    json_output: bool = False,
+    model: str | None = None,
 ) -> str:
     """
     Package skill directory for target LLM platform.
@@ -856,7 +858,9 @@ async def package_skill(
     Args:
         skill_dir: Path to skill directory to package (e.g., output/react/)
         target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai, markdown
-        auto_upload: Auto-upload after packaging if API key is available (default: true). Requires platform-specific API key: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY.
+        auto_upload: Explicitly request upload or validation (default false).
+        json_output: Return the CLI package report as JSON.
+        model: Optional provider model to store in the package.
 
     Returns:
         Packaging results with file path and platform info.
@@ -869,6 +873,8 @@ async def package_skill(
         "skill_dir": skill_dir,
         "target": target,
         "auto_upload": auto_upload,
+        "json_output": json_output,
+        "model": model,
     }
     result = await package_skill_impl(args)
     if isinstance(result, list) and result:
@@ -952,13 +958,13 @@ async def enhance_skill(
 
 
 @safe_tool_decorator(
-    description="Complete one-command workflow: fetch config → scrape docs → AI enhance (MANDATORY) → package → upload. Enhancement required for quality (3/10→9/10). Takes 20-45 min depending on config size. Supports multiple LLM platforms: auto (detects from environment), claude, gemini, openai, markdown. Auto-uploads if platform API key is set."
+    description="Build, enhance and package a skill. Provider uploads and chat validation require auto_upload=true."
 )
 async def install_skill(
     config_name: str | None = None,
     config_path: str | None = None,
     destination: str = "output",
-    auto_upload: bool = True,
+    auto_upload: bool = False,
     unlimited: bool = False,
     dry_run: bool = False,
     target: str = "auto",
@@ -970,7 +976,7 @@ async def install_skill(
         config_name: Config name from API (e.g., 'react', 'django'). Mutually exclusive with config_path. Tool will fetch this config from the official API before scraping.
         config_path: Path to existing config JSON file (e.g., 'configs/custom.json'). Mutually exclusive with config_name. Use this if you already have a config file.
         destination: Output directory for skill files (default: 'output')
-        auto_upload: Auto-upload after packaging (requires platform API key). Default: true. Set to false to skip upload.
+        auto_upload: Explicitly request upload or validation (default false).
         unlimited: Remove page limits during scraping (default: false). WARNING: Can take hours for large sites.
         dry_run: Preview workflow without executing (default: false). Shows all phases that would run.
         target: Target LLM platform (default: 'auto'). Options: auto, claude, gemini, openai, markdown. Requires corresponding API key: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY.

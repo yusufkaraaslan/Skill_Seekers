@@ -51,4 +51,4 @@ Check the exposed tool schemas. Choose the narrowest operation.
 | Video | `scrape_video(url=...)` or `scrape_video(video_file=...)` |
 | Other formats | `scrape_generic(source_type=..., name=..., path=...)` or `url=...` |
 
-The MCP `install_skill` pipeline defaults to auto-upload. For a project-local installation, use the CLI installation step above. If local tools are unavailable, state what is missing and where the generated files are.
+MCP `package_skill` and `install_skill` default to `auto_upload=false`. Set it to `true` only when the user wants provider delivery. In FastMCP, use `package_skill(json_output=True)` and check `upload_result.validated` for chat validation. Only report publication when the intended upload or marketplace operation succeeded. For a project-local installation, use the CLI installation step above. If local tools are unavailable, state what is missing and where the generated files are.

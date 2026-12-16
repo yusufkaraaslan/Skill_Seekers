@@ -126,3 +126,87 @@ def test_package_is_local_and_upload_only_validates_instructions(
     assert body["model"] == "openai/gpt-4o-mini"
     assert "Original instructions" in json.dumps(body["messages"])
     assert "Reference sentinel" not in json.dumps(body["messages"])
+
+
+def test_missing_credentials_stop_before_transport(skill_dir, requesty_http, tmp_path, monkeypatch):
+    """The SDK must never receive uncredentialed instructions."""
+    from skill_seekers.cli.upload_skill import upload_skill_api
+
+    monkeypatch.delenv("REQUESTY_API_KEY", raising=False)
+    requests, _ = requesty_http
+    adaptor = get_adaptor("requesty")
+    package = adaptor.package(skill_dir, tmp_path / "packages")
+    ok, reason = upload_skill_api(package, target="requesty")
+    assert not ok
+    assert "REQUESTY_API_KEY" in reason
+    assert not adaptor.upload(package, "   ")["success"]
+    assert not requests
+
+
+def test_chat_validation_is_not_publication(skill_dir, requesty_http, tmp_path, capsys):
+    """A successful completion does not imply a hosted skill."""
+    from skill_seekers.cli.upload_skill import upload_skill_api
+
+    package = get_adaptor("requesty").package(skill_dir, tmp_path / "packages")
+    ok, reason = upload_skill_api(package, target="requesty")
+    assert ok and "Validation" in reason
+    assert len(requesty_http[0]) == 1
+    out = capsys.readouterr().out
+    assert "No hosted skill" in out
+    assert "now available" not in out
+
+
+async def test_validation_report_is_explicit_in_mcp_and_cli(skill_dir, requesty_http):
+    """The MCP JSON response wraps the CLI report, including the validation receipt."""
+    pytest.importorskip("mcp")
+    from skill_seekers.mcp.tools.packaging_tools import package_skill_tool
+
+    args = {"skill_dir": str(skill_dir), "target": "requesty", "json_output": True}
+    local = json.loads((await package_skill_tool({**args, "auto_upload": False}))[0].text)
+    assert local["ok"] and local["upload_result"] is None
+    assert not requesty_http[0]
+    result = json.loads((await package_skill_tool({**args, "auto_upload": True}))[0].text)
+    assert result["ok"] and result["uploaded"] is None
+    assert result["upload_result"] == {"validated": True, "model": "openai/gpt-4o-mini"}
+    assert len(requesty_http[0]) == 1
+    text = (await package_skill_tool({**args, "auto_upload": True, "json_output": False}))[0].text
+    assert "No hosted skill was created" in text
+    assert "packaged and uploaded" not in text
+
+
+async def test_package_opt_in_and_failure_report(skill_dir, requesty_http, monkeypatch):
+    """Having a configured provider is independent from requesting a call."""
+    pytest.importorskip("mcp")
+    from skill_seekers.mcp import server_fastmcp
+
+    args = {"skill_dir": str(skill_dir), "target": "requesty", "json_output": True}
+    report = json.loads(await server_fastmcp.package_skill(**args))
+    assert report["ok"] and report["uploaded"] is None and report["upload_result"] is None
+    assert not requesty_http[0]
+
+    monkeypatch.delenv("REQUESTY_API_KEY")
+    failed = json.loads(await server_fastmcp.package_skill(**args, auto_upload=True))
+    assert not failed["ok"] and failed["uploaded"] is False
+    assert failed["package_path"] == report["package_path"]
+    assert "REQUESTY_API_KEY" in failed["errors"][0]
+    assert not requesty_http[0]
+
+
+async def test_explicit_model_in_validation_receipt(skill_dir, requesty_http):
+    """Return the exact model validated and avoid reporting publication."""
+    pytest.importorskip("mcp")
+    from skill_seekers.mcp import server_fastmcp
+
+    receipt = json.loads(
+        await server_fastmcp.package_skill(
+            str(skill_dir),
+            target="requesty",
+            model="test/selected",
+            auto_upload=True,
+            json_output=True,
+        )
+    )
+    assert receipt["ok"] and receipt["uploaded"] is None
+    assert receipt["upload_result"] == {"validated": True, "model": "test/selected"}
+    assert len(requesty_http[0]) == 1
+    assert requesty_http[0][0][1]["model"] == "test/selected"

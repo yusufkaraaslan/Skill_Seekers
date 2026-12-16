@@ -336,66 +336,22 @@ Scrape documentation website and generate skill.
 
 #### package_skill
 
-Package skill directory into uploadable format.
+Build a local package using `skill_dir` and an optional `target`. Set `auto_upload=true` only when provider delivery or validation is intended. The default is `false` even with credentials configured. FastMCP accepts `model` to override the target model and `json_output=true` for a [machine-readable report](../guides/UPLOAD_GUIDE.md#read-a-package-report).
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `skill_directory` | string | Yes | Path to skill directory |
-| `target` | string | No | Platform (default: claude) |
-| `streaming` | boolean | No | Use streaming mode |
-
-**Returns:** Package info
-
-```json
-{
-  "package_path": "output/react-claude.zip",
-  "platform": "claude",
-  "size_bytes": 245760
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Package the React skill for Claude"
-"Create a Gemini package for output/django/"
-"Package with streaming mode"
+package_skill(skill_dir="output/react", target="requesty", json_output=True)
+package_skill(skill_dir="output/react", target="requesty", auto_upload=True, json_output=True)
 ```
 
----
+The first call packages locally. The second validates the instructions through the model API. Successful validation sets `upload_result.validated` to `true` and leaves `uploaded` at `null`.
 
 #### upload_skill
 
-Upload skill package to LLM platform.
+Request delivery of an existing package. Set `skill_zip` to the file path and `target` to the platform. Configure the provider's credentials on the server. An explicit `api_key` is optional. A successful chat validation creates no hosted resource.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `package_path` | string | Yes | Path to package file |
-| `target` | string | No | Platform (default: claude) |
-| `api_key` | string | No | Platform API key |
-
-**Returns:** Upload result
-
-```json
-{
-  "success": true,
-  "platform": "claude",
-  "skill_id": "skill_abc123"
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Upload the React package to Claude"
-"Upload output/django-gemini.tar.gz to Gemini"
+upload_skill(skill_zip="output/react.zip", target="claude")
 ```
-
----
 
 #### enhance_skill
 
@@ -431,37 +387,12 @@ AI-powered enhancement of SKILL.md.
 
 #### install_skill
 
-Complete workflow: scrape → enhance → package → upload.
+Fetch or read a config, scrape, enhance and package. Choose either `config_name` for a registered preset or `config_path` for a local JSON file. Set `destination` to control the output directory. Provider delivery requires `auto_upload=true`. This option defaults to `false` and controls the delivery step only. Use `dry_run=true` to preview the workflow.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `config` | object/string | Yes | Config object or file path |
-| `target` | string | No | Platform (default: claude) |
-| `enhance` | boolean | No | Enable enhancement (default: true) |
-| `upload` | boolean | No | Auto-upload (default: true) |
-
-**Returns:** Installation result
-
-```json
-{
-  "success": true,
-  "skill_directory": "output/react/",
-  "package_path": "output/react-claude.zip",
-  "uploaded": true
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Install the React skill"
-"Install Django for Gemini with no upload"
-"Complete install of the Vue config"
+install_skill(config_name="react", destination="build", dry_run=True)
+install_skill(config_path="configs/react.json", target="claude", auto_upload=True)
 ```
-
----
 
 ### Extended Tools
 

@@ -32,6 +32,7 @@ class OpenAICompatibleAdaptor(SkillAdaptor):
     PLATFORM = "unknown"
     PLATFORM_NAME = "Unknown"
     API_PROVIDER = "openai"
+    VALIDATION_ONLY = True
     DEFAULT_API_ENDPOINT = ""
     DEFAULT_MODEL = ""
     ENV_VAR_NAME = ""
@@ -173,6 +174,15 @@ Always prioritize accuracy by consulting the attached documentation files before
         """
         Upload/validate packaged skill via OpenAI-compatible API.
         """
+        # Leave credential discovery to the caller. Never pass instructions to a
+        # remote client with missing credentials, regardless of the SDK version.
+        if self.requires_api_key() and not (api_key or "").strip():
+            return {
+                "success": False,
+                "skill_id": None,
+                "url": None,
+                "message": f"{self.get_env_var_name()} not set. Export your API key first.",
+            }
         package_path = Path(package_path)
         if not package_path.exists():
             return {
@@ -255,6 +265,8 @@ Always prioritize accuracy by consulting the attached documentation files before
                     "success": True,
                     "skill_id": None,
                     "url": self.PLATFORM_URL,
+                    "validated": True,
+                    "model": model,
                     "message": f"Skill '{skill_name}' validated with {self.PLATFORM_NAME} {model} ({knowledge_count} knowledge files)",
                 }
 

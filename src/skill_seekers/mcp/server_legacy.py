@@ -167,7 +167,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="package_skill",
-            description="Package a skill directory into a .zip file ready for upload. Automatically uploads if ANTHROPIC_API_KEY is set.",
+            description="Package a skill directory into a .zip file ready for upload. Provider delivery requires auto_upload=true.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -177,8 +177,8 @@ async def list_tools() -> list[Tool]:
                     },
                     "auto_upload": {
                         "type": "boolean",
-                        "description": "Try to upload automatically if API key is available (default: true). If false, only package without upload attempt.",
-                        "default": True,
+                        "description": "Explicitly request provider delivery after packaging.",
+                        "default": False,
                     },
                 },
                 "required": ["skill_dir"],
@@ -354,7 +354,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="install_skill",
-            description="Complete one-command workflow: fetch config → scrape docs → AI enhance (MANDATORY) → package → upload. Enhancement required for quality (3/10→9/10). Takes 20-45 min depending on config size. Automatically uploads if ANTHROPIC_API_KEY is set.",
+            description="Complete one-command workflow: fetch config → scrape docs → AI enhance (MANDATORY) → package → upload. Enhancement required for quality (3/10→9/10). Takes 20-45 min depending on config size. Provider delivery requires auto_upload=true.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -373,8 +373,8 @@ async def list_tools() -> list[Tool]:
                     },
                     "auto_upload": {
                         "type": "boolean",
-                        "description": "Auto-upload after packaging (requires ANTHROPIC_API_KEY). Default: true. Set to false to skip upload.",
-                        "default": True,
+                        "description": "Explicitly request provider delivery after packaging.",
+                        "default": False,
                     },
                     "unlimited": {
                         "type": "boolean",
@@ -804,7 +804,7 @@ async def scrape_docs_tool(args: dict) -> list[TextContent]:
 async def package_skill_tool(args: dict) -> list[TextContent]:
     """Package skill to .zip and optionally auto-upload"""
     skill_dir = args["skill_dir"]
-    auto_upload = args.get("auto_upload", True)
+    auto_upload = args.get("auto_upload") is True
 
     # Check if API key exists - only upload if available
     has_api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
@@ -1515,7 +1515,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         config_name: Config to fetch from API (mutually exclusive with config_path)
         config_path: Path to existing config (mutually exclusive with config_name)
         destination: Output directory (default: "output")
-        auto_upload: Upload after packaging (default: True)
+        auto_upload: Upload after packaging (default: False)
         unlimited: Remove page limits (default: False)
         dry_run: Preview only (default: False)
 
@@ -1529,7 +1529,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
     config_name = args.get("config_name")
     config_path = args.get("config_path")
     destination = args.get("destination", "output")
-    auto_upload = args.get("auto_upload", True)
+    auto_upload = args.get("auto_upload") is True
     unlimited = args.get("unlimited", False)
     dry_run = args.get("dry_run", False)
 

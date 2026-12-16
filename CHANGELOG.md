@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Package reports** — `skill-seekers package DIR --json` and FastMCP `package_skill(json_output=True)` return the package path, provider outcome and marketplace result. Scripts can check `upload_result.validated` and the model for chat validation, `uploaded` for a persistent upload, and `marketplace.success` for plugin publication. See the [upload guide](docs/guides/UPLOAD_GUIDE.md#read-a-package-report).
+
 - **[Developer workspace](docs/guides/WEB_UI.md)** — Open `skill-seekers ui` and start a draft from a URL, repository, or local path. The workspace suggests a source type and skill name, shows the output path, and lets you preview a build without fetching sources, running an agent, or writing a skill.
 - **Workspace search and job links** — Press Ctrl+K or ⌘K to find a skill or page. Bookmark filtered lists, open `SKILL.md` directly in view or edit mode, and follow a build or retry at `/jobs/<id>`. Completed builds link to the generated skill and downloadable packages.
 - **[Local context lookup](docs/features/SKILL_SEARCH_INDEX.md)** — `skill-seekers context <path> "question"` returns cited excerpts from Markdown or a skill. It reads the latest files without calling AI or saving an index. Generated `scripts/search.py` files now support `--context`, `--limit`, `--max-chars`, and JSON output.
 - **Build and install from the CLI** — `create --install-to codex` copies a finished skill into the current project's `.agents/skills/`. Use `create --json` to inspect build, index, and installation results, including warnings and partial failures.
 
 ### Changed
+
+- **MCP delivery is opt-in** — `package_skill` and `install_skill` now default to `auto_upload=false`. Set `auto_upload=true` to keep provider validation or upload in an automated MCP job. The CLI `install` command retains its existing upload setting. Chat validation sends instructions to the provider and creates no hosted skill. See the [migration guide](docs/guides/MIGRATION_GUIDE.md#provider-delivery-after-3110).
+- **Explicit delivery failures** — `package --upload` now exits with status 1 if required credentials are missing. The local package stays available. When both `--upload` and `--marketplace` are requested, the command attempts both and reports failures independently.
 
 - New workspace drafts start with AI enhancement off, no package formats selected, and rule-based merging for multiple sources. Single local folders default to the Standard analysis preset. Workflows can still use an agent. Previews and rejected submissions keep the draft in the browser tab. CLI enhancement defaults are unchanged.
 - The workspace groups navigation in a collapsible sidebar, separates Settings from Environment, and adapts to smaller screens. Editors warn before discarding unsaved changes.
@@ -26,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MCP config downloads** — Both servers keep `fetch_config` writes inside `configs/`. For a custom location, use a subdirectory such as `configs/team`. Named installs use temporary downloads so an existing project preset survives a failed build. See the [MCP reference](docs/reference/MCP_REFERENCE.md#fetch_config). Thanks to @pzr21 for reporting #496 and @adembilge for the shared path checks (#510).
 
 ### Fixed
+
+- OpenAI-compatible chat providers check for their own credentials before sending instructions. Error messages name the required environment variable. Thanks to @2867297362mjb-sketch, @HashimSyedUBC and @prodmanpd for the provider contributions that led to these shared checks (#498, #500, #506).
 
 - **RAG exports** — Standard packaging keeps short passages, including a final instruction below the minimum chunk size. Rebuild affected exports from the original documents. Thanks to @shlokbam for reporting #502 and fixing it in #503.
 - **Skill metadata** — Markdown, Pinecone, OpenCode and marketplace readers now recognize frontmatter delimiters only on their own lines. OpenCode also reads quoted and multiline descriptions consistently. Thanks to @hyofeng for the shared parser (#520).

@@ -28,131 +28,58 @@ from skill_seekers.mcp.tools._common import (
 
 
 async def package_skill_tool(args: dict) -> list[TextContent]:
+    """Package locally unless the caller explicitly requests a provider operation.
+
+    With ``json_output=True`` return the same structured report as the CLI.
     """
-    Package skill for target LLM platform and optionally auto-upload.
-
-    Args:
-        args: Dictionary with:
-            - skill_dir (str): Path to skill directory (e.g., output/react/)
-            - auto_upload (bool): Try to upload automatically if API key is available (default: True)
-            - target (str): Target platform (default: 'auto')
-                           Options: 'auto', 'claude', 'gemini', 'openai', 'markdown'
-
-    Returns:
-        List of TextContent with packaging results
-
-    Note:
-        Runs package_skill.main() in-process (Phase 5d). The old subprocess
-        timeout no longer applies — the "Maximum time" line in the output is
-        advisory only. On a non-zero exit the output keeps the "❌ Error:"
-        marker that install_skill_tool sniffs to abort before upload.
-    """
+    from skill_seekers.cli import package_skill
     from skill_seekers.cli.adaptors import get_adaptor
 
-    skill_dir = args["skill_dir"]
-    auto_upload = args.get("auto_upload", True)
     target = args.get("target", "auto")
     if target == "auto":
         from skill_seekers.cli.agent_client import AgentClient
 
         target = AgentClient.detect_default_target()
 
-    # Get platform adaptor
     try:
         adaptor = get_adaptor(target)
-    except ValueError as e:
-        return [
-            TextContent(
-                type="text",
-                text=f"❌ Invalid platform: {str(e)}\n\nSupported platforms: claude, gemini, openai, markdown",
-            )
-        ]
+    except ValueError as exc:
+        if args.get("json_output"):
+            return text_response(json.dumps({"ok": False, "target": target, "errors": [str(exc)]}))
+        return text_response(f"❌ Invalid platform: {exc}")
 
-    # Check if platform-specific API key exists - only upload if available
-    env_var_name = adaptor.get_env_var_name()
-    has_api_key = os.environ.get(env_var_name, "").strip() if env_var_name else False
-    should_upload = auto_upload and has_api_key
-
-    # Run package_skill.main() in-process with the same argv the subprocess got
     argv = [
-        skill_dir,
-        "--no-open",  # Don't open folder in MCP context
-        "--skip-quality-check",  # Skip interactive quality checks in MCP context
+        args["skill_dir"],
+        "--no-open",
+        "--skip-quality-check",
         "--target",
-        target,  # Add target platform
+        target,
     ]
-
-    # Add upload flag only if we have API key
-    if should_upload:
+    if args.get("model"):
+        argv.extend(["--model", args["model"]])
+    if args.get("json_output"):
+        argv.append("--json")
+    if args.get("auto_upload") is True:
         argv.append("--upload")
 
-    # Advisory only (output text); the in-process call is unbounded
-    timeout = 300
-
-    progress_msg = f"📦 Packaging skill for {adaptor.PLATFORM_NAME}...\n"
-    if should_upload:
-        progress_msg += f"📤 Will auto-upload to {adaptor.PLATFORM_NAME} if successful\n"
-    progress_msg += f"⏱️ Maximum time: {timeout // 60} minutes\n\n"
-
-    from skill_seekers.cli import package_skill
-
     stdout, stderr, returncode = run_cli_main(package_skill.main, argv)
+    if args.get("json_output"):
+        try:
+            report = json.loads(stdout)
+        except json.JSONDecodeError:
+            report = {
+                "ok": False,
+                "target": target,
+                "errors": [stderr.strip() or "Missing package report"],
+            }
+        if returncode != 0:
+            report["ok"] = False
+        return text_response(json.dumps(report, ensure_ascii=False))
 
-    output = progress_msg + stdout
-
-    if returncode == 0:
-        if should_upload:
-            # Upload succeeded
-            output += f"\n\n✅ Skill packaged and uploaded to {adaptor.PLATFORM_NAME}!"
-            if target == "claude":
-                output += "\n   Your skill is now available in Claude!"
-                output += "\n   Go to https://claude.ai/skills to use it"
-            elif target == "gemini":
-                output += "\n   Your skill is now available in Gemini!"
-                output += "\n   Go to https://aistudio.google.com/ to use it"
-            elif target == "openai":
-                output += "\n   Use the vector store ID above with Responses API file search."
-        elif auto_upload and not has_api_key:
-            # User wanted upload but no API key
-            output += f"\n\n📝 Skill packaged successfully for {adaptor.PLATFORM_NAME}!"
-            output += "\n"
-            output += "\n💡 To enable automatic upload:"
-            if target == "claude":
-                output += "\n   1. Get API key from https://console.anthropic.com/"
-                output += "\n   2. Set: export ANTHROPIC_API_KEY=sk-ant-..."
-                output += "\n\n📤 Manual upload:"
-                output += "\n   1. Find the .zip file in your output/ folder"
-                output += "\n   2. Go to https://claude.ai/skills"
-                output += "\n   3. Click 'Upload Skill' and select the .zip file"
-            elif target == "gemini":
-                output += "\n   1. Get API key from https://aistudio.google.com/"
-                output += "\n   2. Set: export GOOGLE_API_KEY=AIza..."
-                output += "\n\n📤 Manual upload:"
-                output += "\n   1. Go to https://aistudio.google.com/"
-                output += "\n   2. Upload the .tar.gz file from your output/ folder"
-            elif target == "openai":
-                output += "\n   1. Get API key from https://platform.openai.com/"
-                output += "\n   2. Set: export OPENAI_API_KEY=sk-proj-..."
-                output += "\n\n📤 Manual upload:"
-                output += "\n   Run skill-seekers upload <package.zip> --target openai"
-            elif target == "markdown":
-                output += "\n   (No API key needed - markdown is export only)"
-                output += "\n   Package created for manual distribution"
-        else:
-            # auto_upload=False, just packaged
-            output += f"\n\n✅ Skill packaged successfully for {adaptor.PLATFORM_NAME}!"
-            if target == "claude":
-                output += "\n   Upload manually to https://claude.ai/skills"
-            elif target == "gemini":
-                output += "\n   Upload manually to https://aistudio.google.com/"
-            elif target == "openai":
-                output += "\n   Run skill-seekers upload <package.zip> --target openai"
-            elif target == "markdown":
-                output += "\n   Package ready for manual distribution"
-
-        return [TextContent(type="text", text=output)]
-    else:
-        return [TextContent(type="text", text=f"{output}\n\n❌ Error:\n{stderr}")]
+    output = f"📦 Packaging skill for {adaptor.PLATFORM_NAME}...\n{stdout}"
+    if returncode:
+        return text_response(f"{output}\n\n❌ Error:\n{stderr}")
+    return text_response(f"{output}\n\n✅ Skill packaged successfully for {adaptor.PLATFORM_NAME}!")
 
 
 async def upload_skill_tool(args: dict) -> list[TextContent]:
@@ -216,7 +143,8 @@ async def upload_skill_tool(args: dict) -> list[TextContent]:
     # Advisory only (output text); the in-process call is unbounded
     timeout = 300
 
-    progress_msg = f"📤 Uploading skill to {adaptor.PLATFORM_NAME}...\n"
+    operation = "Validating instructions with" if adaptor.VALIDATION_ONLY else "Uploading skill to"
+    progress_msg = f"📤 {operation} {adaptor.PLATFORM_NAME}...\n"
     progress_msg += f"⏱️ Maximum time: {timeout // 60} minutes\n\n"
 
     from skill_seekers.cli import upload_skill
@@ -380,7 +308,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             - config_name (str, optional): Config to fetch from API (mutually exclusive with config_path)
             - config_path (str, optional): Path to existing config (mutually exclusive with config_name)
             - destination (str): Output directory (default: "output")
-            - auto_upload (bool): Upload after packaging (default: True)
+            - auto_upload (bool): Request upload or validation after packaging (default: False)
             - unlimited (bool): Remove page limits (default: False)
             - dry_run (bool): Preview only (default: False)
             - target (str): Target LLM platform (default: "auto")
@@ -398,7 +326,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
     config_name = args.get("config_name")
     config_path = args.get("config_path")
     destination = args.get("destination", "output")
-    auto_upload = args.get("auto_upload", True)
+    auto_upload = args.get("auto_upload") is True
     unlimited = args.get("unlimited", False)
     dry_run = args.get("dry_run", False)
     target = args.get("target", "auto")
@@ -674,33 +602,33 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         has_api_key = False  # Initialize before conditional block
         if auto_upload:
             phase_num = "5/5" if config_name else "4/4"
-            output_lines.append(f"📤 PHASE {phase_num}: Upload to {adaptor.PLATFORM_NAME}")
+            action = "Validate with" if adaptor.VALIDATION_ONLY else "Upload to"
+            output_lines.append(f"📤 PHASE {phase_num}: {action} {adaptor.PLATFORM_NAME}")
             output_lines.append("-" * 70)
             output_lines.append(f"Package file: {workflow_state['zip_path']}")
             output_lines.append("")
 
             # Check for platform-specific API key
             env_var_name = adaptor.get_env_var_name()
-            has_api_key = os.environ.get(env_var_name, "").strip()
+            has_api_key = bool(env_var_name and os.environ.get(env_var_name, "").strip())
 
             if not dry_run:
-                if has_api_key:
-                    # Upload not supported for markdown platform
-                    if target == "markdown":
-                        output_lines.append("⚠️  Markdown export does not support upload")
-                        output_lines.append("    Package has been created - use manually")
-                    else:
-                        # Call upload_skill_tool with target
-                        upload_result = await upload_skill_tool(
-                            {"skill_zip": workflow_state["zip_path"], "target": target}
+                if not adaptor.supports_upload():
+                    output_lines.append("Local export only. Use the generated package directly.")
+                elif has_api_key or not adaptor.requires_api_key():
+                    upload_result = await upload_skill_tool(
+                        {"skill_zip": workflow_state["zip_path"], "target": target}
+                    )
+                    upload_output = upload_result[0].text if upload_result else ""
+                    output_lines.append(upload_output)
+                    if not upload_output or "❌" in upload_output:
+                        output_lines.append(
+                            f"❌ Provider request failed for {adaptor.PLATFORM_NAME}"
                         )
+                        return text_response("\n".join(output_lines))
 
-                        upload_output = upload_result[0].text
-                        output_lines.append(upload_output)
-                        if "❌ Error:" in upload_output:
-                            return [TextContent(type="text", text="\n".join(output_lines))]
-
-                        workflow_state["phases_completed"].append("upload_skill")
+                    phase = "validate_skill" if adaptor.VALIDATION_ONLY else "upload_skill"
+                    workflow_state["phases_completed"].append(phase)
                 else:
                     # Platform-specific instructions for missing API key
                     output_lines.append(f"⚠️  {env_var_name} not set - skipping upload")
@@ -734,9 +662,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                         output_lines.append("  (No API key needed - markdown is export only)")
                         output_lines.append(f"  Package created: {workflow_state['zip_path']}")
             else:
-                output_lines.append(
-                    f"  [DRY RUN] Would upload to {adaptor.PLATFORM_NAME} (if API key set)"
-                )
+                output_lines.append(f"  [DRY RUN] {action} {adaptor.PLATFORM_NAME} if supported")
 
             output_lines.append("")
 
@@ -814,7 +740,9 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                 output_lines.append(f"  Skill package: {workflow_state['zip_path']}")
             output_lines.append("")
 
-            if auto_upload and has_api_key and target != "markdown":
+            if "validate_skill" in workflow_state["phases_completed"]:
+                output_lines.append("Validated the instructions. No hosted skill was created.")
+            elif "upload_skill" in workflow_state["phases_completed"]:
                 # Platform-specific success message
                 if target == "claude":
                     output_lines.append("🎉 Your skill is now available in Claude!")
@@ -826,6 +754,8 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     output_lines.append(
                         "Use the vector store ID above with Responses API file search."
                     )
+            elif not adaptor.supports_upload():
+                output_lines.append("Local package ready for distribution.")
             elif auto_upload:
                 output_lines.append("📝 Manual upload required (see instructions above)")
             else:

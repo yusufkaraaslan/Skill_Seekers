@@ -266,6 +266,7 @@ class TestInstallSkillE2E:
                 {
                     "config_name": "react",
                     "destination": str(tmp_path / "output"),
+                    "target": "claude",
                     "auto_upload": True,  # Would upload if key present
                     "unlimited": False,
                     "dry_run": False,
