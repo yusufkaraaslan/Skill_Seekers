@@ -16,6 +16,28 @@ from .base import SkillAdaptor, SkillMetadata
 from skill_seekers.cli.arguments.common import DEFAULT_CHUNK_TOKENS, DEFAULT_CHUNK_OVERLAP_TOKENS
 
 
+def _safe_extract_tar(tar: tarfile.TarFile, dest: Path) -> None:
+    """Extract a skill package without letting it write or link outside ``dest``.
+
+    Skill packages only contain regular files and directories, so links and
+    special files are rejected outright. That also keeps a symlinked
+    ``system_instructions.md`` or reference file from pointing ``upload()``
+    at a file outside the package.
+    """
+    dest = dest.resolve()
+    members = tar.getmembers()
+    for member in members:
+        if not (member.isfile() or member.isdir()):
+            raise ValueError(f"Unsafe entry in skill package: {member.name} is not a regular file")
+        target = (dest / member.name).resolve()
+        if target != dest and dest not in target.parents:
+            raise ValueError(f"Unsafe entry in skill package: {member.name} is outside the package")
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(dest, members=members, filter="data")
+    else:  # Python releases without PEP 706; members were validated above
+        tar.extractall(dest, members=members)  # noqa: S202
+
+
 class GeminiAdaptor(SkillAdaptor):
     """
     Google Gemini platform adaptor.
@@ -214,7 +236,7 @@ See the references directory for complete documentation with examples and best p
             with tempfile.TemporaryDirectory() as temp_dir:
                 # Extract archive
                 with tarfile.open(package_path, "r:gz") as tar:
-                    tar.extractall(temp_dir)
+                    _safe_extract_tar(tar, Path(temp_dir))
 
                 temp_path = Path(temp_dir)
 
