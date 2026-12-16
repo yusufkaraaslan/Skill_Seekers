@@ -9,17 +9,19 @@
 | **Claude AI** | ZIP | ✅ Anthropic API | ✅ Sonnet 4 | ANTHROPIC_API_KEY |
 | **Google Gemini** | tar.gz | ✅ Files API | ✅ Gemini 2.0 | GOOGLE_API_KEY |
 | **OpenAI ChatGPT** | ZIP | ✅ Responses API | ✅ GPT-4o | OPENAI_API_KEY |
-| **MiniMax** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **OpenCode** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **Kimi** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **DeepSeek** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **Qwen** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **OpenRouter** | ZIP | ❌ 手动 | ❌ 无 | 无 |
+| **MiniMax** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | MINIMAX_API_KEY |
+| **OpenCode** | 目录 | ❌ 手动 | ❌ 无 | 无 |
+| **Kimi** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | MOONSHOT_API_KEY |
+| **DeepSeek** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | DEEPSEEK_API_KEY |
+| **Qwen** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | DASHSCOPE_API_KEY |
+| **OpenRouter** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | OPENROUTER_API_KEY |
 | **Requesty** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | REQUESTY_API_KEY（验证/增强） |
 | **TeamoRouter** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | TEAMOROUTER_API_KEY（验证/增强） |
 | **Straitly** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | STRAITLY_API_KEY（验证/增强） |
-| **Together AI** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **Fireworks AI** | ZIP | ❌ 手动 | ❌ 无 | 无 |
+| **Atlas Cloud** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | ATLAS_API_KEY（验证/增强） |
+| **LiteLLM** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | 由模型提供商管理凭据 |
+| **Together AI** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | TOGETHER_API_KEY |
+| **Fireworks AI** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | FIREWORKS_API_KEY |
 | **IBM Bob** | 目录 | ❌ 手动 | ❌ 无 | 无 |
 | **LangChain** | JSON | ❌ 手动 | ❌ 无 | 无 |
 | **LlamaIndex** | JSON | ❌ 手动 | ❌ 无 | 无 |

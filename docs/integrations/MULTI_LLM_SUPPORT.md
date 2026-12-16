@@ -14,7 +14,10 @@ Skill Seekers supports multiple LLM platforms through a clean adaptor system. Th
 | **Requesty** | ✅ Full Support | ZIP | ✅ Validation | ✅ Yes | REQUESTY_API_KEY |
 | **TeamoRouter** | ✅ Full Support | ZIP | ✅ Validation | ✅ Yes | TEAMOROUTER_API_KEY |
 | **Straitly** | ✅ Full Support | ZIP | ✅ Validation | ✅ Yes | STRAITLY_API_KEY |
+| **[LiteLLM](../features/ENHANCEMENT_MODES.md#litellm)** | ✅ SDK routing | ZIP | ✅ Validation | ✅ Yes | Routed provider credentials |
 | **Generic Markdown** | ✅ Export Only | ZIP | ❌ Manual | ❌ No | None |
+
+Select `--target teamorouter` or `--target straitly` explicitly. Packaging is local. For either gateway, `upload` sends the packaged instructions in a chat request for validation. Enhancement also sends reference material. Use the [key and model reference](../reference/ENVIRONMENT_VARIABLES.md#explicit-gateway-targets) to configure a provider or override the model with `--model`.
 
 ## Quick Start
 
@@ -440,7 +443,7 @@ skill-seekers enhance output/react/ --target minimax --model MiniMax-M3.1-Flash
 **Q: Which platforms can enhance SKILL.md?**
 
 A: Any platform whose adaptor supports AI enhancement: `claude`, `gemini`,
-`openai`, `minimax`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`,
+`openai`, `minimax`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`, `litellm`,
 `together`, `fireworks`. Pass one with `--target`; the valid list is also shown in
 `skill-seekers enhance --help`.
 

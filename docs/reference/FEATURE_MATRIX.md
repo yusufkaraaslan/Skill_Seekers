@@ -9,17 +9,19 @@ Complete feature support across all platforms and skill modes.
 | **Claude AI** | ZIP | ✅ Anthropic API | ✅ Sonnet 4 | ANTHROPIC_API_KEY |
 | **Google Gemini** | tar.gz | ✅ Files API | ✅ Gemini 2.0 | GOOGLE_API_KEY |
 | **OpenAI ChatGPT** | ZIP | ✅ Responses API | ✅ GPT-4o | OPENAI_API_KEY |
-| **MiniMax** | ZIP | ❌ Manual | ❌ None | None |
-| **OpenCode** | ZIP | ❌ Manual | ❌ None | None |
-| **Kimi** | ZIP | ❌ Manual | ❌ None | None |
-| **DeepSeek** | ZIP | ❌ Manual | ❌ None | None |
-| **Qwen** | ZIP | ❌ Manual | ❌ None | None |
-| **OpenRouter** | ZIP | ❌ Manual | ❌ None | None |
+| **MiniMax** | ZIP | ✅ API validation only | ✅ Yes | MINIMAX_API_KEY |
+| **OpenCode** | Directory | ❌ Manual | ❌ None | None |
+| **Kimi** | ZIP | ✅ API validation only | ✅ Yes | MOONSHOT_API_KEY |
+| **DeepSeek** | ZIP | ✅ API validation only | ✅ Yes | DEEPSEEK_API_KEY |
+| **Qwen** | ZIP | ✅ API validation only | ✅ Yes | DASHSCOPE_API_KEY |
+| **OpenRouter** | ZIP | ✅ API validation only | ✅ Yes | OPENROUTER_API_KEY |
 | **Requesty** | ZIP | ✅ API validation only | ✅ Yes | REQUESTY_API_KEY (validation/enhancement) |
 | **TeamoRouter** | ZIP | ✅ API validation only | ✅ Yes | TEAMOROUTER_API_KEY (validation/enhancement) |
 | **Straitly** | ZIP | ✅ API validation only | ✅ Yes | STRAITLY_API_KEY (validation/enhancement) |
-| **Together AI** | ZIP | ❌ Manual | ❌ None | None |
-| **Fireworks AI** | ZIP | ❌ Manual | ❌ None | None |
+| **Atlas Cloud** | ZIP | ✅ API validation only | ✅ Yes | ATLAS_API_KEY (validation/enhancement) |
+| **LiteLLM** | ZIP | ✅ API validation only | ✅ Yes | Routed provider credentials |
+| **Together AI** | ZIP | ✅ API validation only | ✅ Yes | TOGETHER_API_KEY |
+| **Fireworks AI** | ZIP | ✅ API validation only | ✅ Yes | FIREWORKS_API_KEY |
 | **IBM Bob** | Directory | ❌ Manual | ❌ None | None |
 | **LangChain** | JSON | ❌ Manual | ❌ None | None |
 | **LlamaIndex** | JSON | ❌ Manual | ❌ None | None |

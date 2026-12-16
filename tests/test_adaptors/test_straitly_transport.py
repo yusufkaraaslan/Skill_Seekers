@@ -126,3 +126,36 @@ def test_package_is_local_and_upload_only_validates_instructions(
     assert body["model"] == "deepseek/deepseek-v4-1-flash-1017"
     assert "Original instructions" in json.dumps(body["messages"])
     assert "Reference sentinel" not in json.dumps(body["messages"])
+
+
+async def test_packaged_model_reaches_opt_in_straitly_validation(
+    skill_dir, straitly_http, monkeypatch
+):
+    """Preserve the selected model while keeping the package local by default."""
+    pytest.importorskip("mcp")
+    from skill_seekers.mcp import server_fastmcp
+    from skill_seekers.cli.upload_skill import upload_skill_api
+
+    requests, _ = straitly_http
+    args = {
+        "skill_dir": str(skill_dir),
+        "target": "straitly",
+        "model": "example/selected",
+        "json_output": True,
+    }
+    local = json.loads(await server_fastmcp.package_skill(**args))
+    assert local["ok"] and local["upload_result"] is None
+    assert not requests
+    with monkeypatch.context() as patch:
+        patch.delenv("STRAITLY_API_KEY")
+        ok, reason = upload_skill_api(local["package_path"], target="straitly")
+        assert not ok and "STRAITLY_API_KEY" in reason
+        assert not requests
+
+    result = json.loads(await server_fastmcp.package_skill(**args, auto_upload=True))
+    assert result["ok"] and result["uploaded"] is None
+    assert result["upload_result"] == {"validated": True, "model": "example/selected"}
+    assert len(requests) == 1
+    request, body = requests[0]
+    assert str(request.url) == "https://api.straitly.ai/v1/chat/completions"
+    assert body["model"] == "example/selected"

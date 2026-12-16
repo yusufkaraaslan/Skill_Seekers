@@ -23,49 +23,28 @@ Skill Seekers is a Python tool that converts 18 source types — documentation w
 
 ### Which platforms are supported?
 
-**Supported Platforms (30+):**
+Use `skill-seekers package --help` to see the installed targets. Package locally with `skill-seekers package DIR --target NAME`. The [feature matrix](reference/FEATURE_MATRIX.md#platform-support) identifies targets that support upload, chat validation and enhancement.
 
-*LLM Platforms (15):*
-1. **Claude AI** - ZIP format with YAML frontmatter
-2. **Google Gemini** - tar.gz format for Grounded Generation
-3. **OpenAI ChatGPT** - ZIP format for Vector Stores
-4. **MiniMax** - ZIP format
-5. **OpenCode** - ZIP format
-6. **Kimi** - ZIP format
-7. **DeepSeek** - ZIP format
-8. **Qwen** - ZIP format
-9. **OpenRouter** - ZIP format for multi-model routing
-10. **Requesty** - ZIP format for multi-model routing
-11. **TeamoRouter** - ZIP format for multi-model routing
-12. **Straitly** - ZIP format for multi-model routing
-13. **Together AI** - ZIP format for open-source models
-14. **Fireworks AI** - ZIP format for fast inference
-15. **Generic Markdown** - ZIP format with markdown files
-
-*RAG Frameworks:*
-13. **LangChain** - Document objects for QA chains and agents
-14. **LlamaIndex** - TextNodes for query engines
-15. **Haystack** - Document objects for enterprise RAG
-
-*Vector Databases:*
-16. **ChromaDB** - Direct collection upload
-17. **FAISS** - Index files for local similarity search
-18. **Weaviate** - Vector objects with schema creation
-19. **Qdrant** - Points with payload indexing
-20. **Pinecone** - Ready-to-upsert format
+| Use | Targets |
+| --- | --- |
+| Hosted platforms | `claude`, `gemini`, `openai` |
+| Chat validation and enhancement | `minimax`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`, `litellm`, `together`, `fireworks`, `atlas` |
+| Local output | `markdown`, `opencode`, `ibm-bob` |
+| RAG frameworks | `langchain`, `llama-index`, `haystack` |
+| Vector databases | `chroma`, `faiss`, `weaviate`, `qdrant`, `pinecone` |
 
 *AI Coding Assistants (9):*
-21. **Cursor** - .cursorrules persistent context
-22. **Windsurf** - .windsurfrules AI coding rules
-23. **Cline** - .clinerules + MCP integration
-24. **Continue.dev** - HTTP context server (all IDEs)
-25. **Roo** - .roorules AI coding rules
-26. **Aider** - Terminal AI coding assistant
-27. **Bolt** - Web IDE AI context
-28. **Kilo** - IDE AI context
-29. **Kimi Code** - IDE AI context
+- **Cursor** - .cursorrules persistent context
+- **Windsurf** - .windsurfrules AI coding rules
+- **Cline** - .clinerules + MCP integration
+- **Continue.dev** - HTTP context server (all IDEs)
+- **Roo** - .roorules AI coding rules
+- **Aider** - Terminal AI coding assistant
+- **Bolt** - Web IDE AI context
+- **Kilo** - IDE AI context
+- **Kimi Code** - IDE AI context
 
-Each platform has a dedicated adaptor for optimal formatting and upload.
+See the [packaging guide](user-guide/04-packaging.md) for artifact formats.
 
 ### Is it free to use?
 
@@ -445,7 +424,7 @@ Yes! Package and upload to all platforms:
 
 ```bash
 # Package for all platforms
-for platform in claude gemini openai minimax kimi deepseek qwen openrouter requesty teamorouter straitly together fireworks markdown; do
+for platform in claude gemini openai minimax kimi deepseek qwen openrouter requesty teamorouter straitly litellm together fireworks markdown; do
   skill-seekers package output/react/ --target $platform
 done
 

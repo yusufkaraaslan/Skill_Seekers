@@ -51,4 +51,6 @@ Check the exposed tool schemas. Choose the narrowest operation.
 | Video | `scrape_video(url=...)` or `scrape_video(video_file=...)` |
 | Other formats | `scrape_generic(source_type=..., name=..., path=...)` or `url=...` |
 
+Choose `--target teamorouter` or `--target straitly` explicitly for the matching gateway. Packaging is local. Enhancement and validation use `TEAMOROUTER_API_KEY` or `STRAITLY_API_KEY`. For SDK-managed routing use `--target litellm` and a provider-qualified `--model`. Only send content when the user has requested that provider operation.
+
 MCP `package_skill` and `install_skill` default to `auto_upload=false`. Set it to `true` only when the user wants provider delivery. In FastMCP, use `package_skill(json_output=True)` and check `upload_result.validated` for chat validation. Only report publication when the intended upload or marketplace operation succeeded. For a project-local installation, use the CLI installation step above. If local tools are unavailable, state what is missing and where the generated files are.

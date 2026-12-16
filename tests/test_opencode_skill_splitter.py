@@ -287,6 +287,7 @@ class TestGitHubActionsTemplate(unittest.TestCase):
         config = yaml.load(template.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         options = config["on"]["workflow_dispatch"]["inputs"]["target"]["options"]
         self.assertIn("teamorouter", options)
+        self.assertIn("straitly", options)
         self.assertIn("litellm", options)
         steps = config["jobs"]["update-skills"]["steps"]
         script = next(step["run"] for step in steps if step.get("id") == "build")

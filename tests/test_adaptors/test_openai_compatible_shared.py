@@ -333,3 +333,12 @@ class TestOpenAICompatibleAdaptors:
             called_args = mock_openai_class.call_args
             assert called_args[1]["api_key"] == "test-api-key"
             assert expected["api_base_contains"] in called_args[1]["base_url"].lower()
+
+
+@pytest.mark.parametrize("platform", ["teamorouter", "straitly"])
+def test_gateway_key_alone_does_not_select_a_provider(platform):
+    """Existing pipelines keep the same default until the user selects a gateway."""
+    from skill_seekers.cli.agent_client import AgentClient
+
+    with patch.dict("os.environ", {PLATFORM_EXPECTED[platform]["env_var"]: "test-key"}, clear=True):
+        assert AgentClient.detect_default_target() == "markdown"

@@ -199,6 +199,7 @@ Packaging runs locally. The keys below apply to `enhance`, `upload` (chat valida
 | Target | Key for provider requests | Default model |
 | --- | --- | --- |
 | `teamorouter` | `TEAMOROUTER_API_KEY` | `deepseek-v4-flash` |
+| `straitly` | `STRAITLY_API_KEY` | `deepseek/deepseek-v4-1-flash-1017` |
 
 ### LiteLLM with provider-managed credentials
 
