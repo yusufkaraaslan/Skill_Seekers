@@ -61,6 +61,9 @@ from skill_seekers.cli.utils import (
 # Configure logging
 logger = logging.getLogger(__name__)
 
+# Elements whose text becomes a body block; code blocks come from the code selector.
+_BODY_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table"}
+
 # Shared fallback selectors for finding main content across all code paths.
 # No 'body' — it matches everything and hides real selector failures.
 FALLBACK_MAIN_SELECTORS = [
@@ -541,9 +544,22 @@ class DocToSkillConverter(SkillConverter):
         consumed: set[int] = set()
         for elem in main.find_all(True):
             is_code = id(elem) in code_ids
-            if not is_code and elem.name not in {"p", "h1", "h2", "h3", "h4", "h5", "h6"}:
+            if not is_code and elem.name not in _BODY_TAGS:
                 continue
             if any(id(parent) in consumed for parent in elem.parents):
+                continue
+            if not is_code and elem.name in {"ul", "ol", "table"}:
+                # A list or table that holds a code block is left to the walk
+                # below, so its code still becomes a code block.
+                if any(id(child) in code_ids for child in elem.find_all(True)):
+                    continue
+                consumed.add(id(elem))
+                if elem.name == "table":
+                    text = self._table_markdown(elem)
+                else:
+                    text = self._list_markdown(elem)
+                if text:
+                    add_block({"type": "text", "text": text})
                 continue
             if not is_code:
                 if elem.name == "p":
@@ -575,6 +591,45 @@ class DocToSkillConverter(SkillConverter):
             {"code": b["code"], "language": b["language"]} for b in blocks if b["type"] == "code"
         ]
         page["content"] = "\n\n".join(b["text"] for b in blocks if b["type"] == "text")
+
+    def _list_markdown(self, list_elem: Any, depth: int = 0) -> str:
+        """Render a ``<ul>``/``<ol>`` as a Markdown list, nested lists indented."""
+        lines: list[str] = []
+        items = list_elem.find_all("li", recursive=False)
+        for number, item in enumerate(items, 1):
+            nested = [sub for sub in item.find_all(["ul", "ol"]) if sub.find_parent("li") is item]
+            own = deepcopy(item)
+            for sub in own.find_all(["ul", "ol"]):
+                sub.decompose()
+            text = self.clean_text(own.get_text())
+            if text:
+                marker = f"{number}." if list_elem.name == "ol" else "-"
+                lines.append(f"{'  ' * depth}{marker} {text}")
+            for sub in nested:
+                sub_text = self._list_markdown(sub, depth + 1)
+                if sub_text:
+                    lines.append(sub_text)
+        return "\n".join(lines)
+
+    def _table_markdown(self, table: Any) -> str:
+        """Render a ``<table>`` as a Markdown table, using its first row as the header."""
+        rows: list[list[str]] = []
+        for tr in table.find_all("tr"):
+            if tr.find_parent("table") is not table:
+                continue
+            cells = [
+                self.clean_text(cell.get_text()).replace("|", "\\|")
+                for cell in tr.find_all(["th", "td"], recursive=False)
+            ]
+            if any(cells):
+                rows.append(cells)
+        if not rows:
+            return ""
+        width = max(len(row) for row in rows)
+        rows = [row + [""] * (width - len(row)) for row in rows]
+        lines = ["| " + " | ".join(row) + " |" for row in rows]
+        lines.insert(1, "| " + " | ".join(["---"] * width) + " |")
+        return "\n".join(lines)
 
     def _extract_markdown_content(self, content: str, url: str) -> dict[str, Any]:
         """Extract structured content from a Markdown file.
@@ -748,7 +803,7 @@ class DocToSkillConverter(SkillConverter):
         2. Main content from <main>, <article>, [role="main"], or <body>
         3. Headings (h1-h6) with text and id attributes
         4. Code blocks from <pre><code> or <pre> tags
-        5. Text content from paragraphs
+        5. Text content from paragraphs, lists and tables
 
         Args:
             html_content: Raw HTML content string
