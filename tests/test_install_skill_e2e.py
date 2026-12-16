@@ -174,7 +174,9 @@ class TestInstallSkillE2E:
             # Mock package_skill to return success
             zip_path = str(tmp_path / "output" / "test-e2e.zip")
             mock_package.return_value = [
-                TextContent(type="text", text=f"✅ Package complete\n\nSaved to: {zip_path}")
+                TextContent(
+                    type="text", text=json.dumps({"ok": True, "package_path": str(zip_path)})
+                )
             ]
 
             # Run the tool
@@ -255,7 +257,9 @@ class TestInstallSkillE2E:
             # Mock package
             zip_path = str(tmp_path / "output" / "react.zip")
             mock_package.return_value = [
-                TextContent(type="text", text=f"✅ Package complete\n\nSaved to: {zip_path}")
+                TextContent(
+                    type="text", text=json.dumps({"ok": True, "package_path": str(zip_path)})
+                )
             ]
 
             # Mock env (no API key - should skip upload)
@@ -461,7 +465,7 @@ class TestInstallSkillCLI_E2E:
 
         zip_path = str(tmp_path / "output" / "test-cli-e2e.zip")
         mock_package.return_value = [
-            TextContent(type="text", text=f"✅ Package complete\n\nSaved to: {zip_path}")
+            TextContent(type="text", text=json.dumps({"ok": True, "package_path": str(zip_path)}))
         ]
 
         # Call the tool directly

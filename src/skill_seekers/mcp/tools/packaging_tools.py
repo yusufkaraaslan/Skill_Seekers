@@ -7,7 +7,6 @@ Extracted from server.py for better modularity.
 
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
@@ -489,8 +488,14 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             workflow_state["phases_completed"].append("scrape_docs")
         else:
             output_lines.append("  [DRY RUN] Would scrape documentation")
-            workflow_state["skill_name"] = "example"
-            workflow_state["skill_dir"] = f"{destination}/example"
+            if config_path and Path(config_path).is_file():
+                workflow_state["config_data"] = json.loads(
+                    Path(config_path).read_text(encoding="utf-8")
+                )
+            workflow_state["skill_name"] = (
+                workflow_state.get("config_data", {}).get("name") or config_name or "example"
+            )
+            workflow_state["skill_dir"] = str(Path(destination) / workflow_state["skill_name"])
 
         output_lines.append("")
 
@@ -548,68 +553,36 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                 {
                     "skill_dir": workflow_state["skill_dir"],
                     "auto_upload": False,  # We handle upload in next phase
+                    "json_output": True,
                     "target": target,
                 }
             )
 
             package_output = package_result[0].text
-            output_lines.append(package_output)
-            output_lines.append("")
-
-            # Abort if packaging failed — package_skill_tool emits "❌ Error:" on
-            # a non-zero exit. Without this, a failed package still fabricated a
-            # zip_path below and the workflow marched on to upload a missing file.
-            if "❌ Error:" in package_output:
-                output_lines.append("❌ Packaging failed; aborting before upload.")
-                return text_response("\n".join(output_lines))
-
-            # Extract package path from output (supports .zip and .tar.gz).
-            # package_skill.py prints "   Output: <path>" and
-            # "✅ Package created: <path>" — NOT "Saved to:", so match those.
-            match = re.search(
-                r"(?i)(?:output|package created|saved to):\s*(.+\.(?:zip|tar\.gz))",
-                package_output,
-            )
-            if match:
-                workflow_state["zip_path"] = match.group(1).strip()
-            else:
-                # Fallback: construct package path based on platform
-                if target == "gemini":
-                    workflow_state["zip_path"] = (
-                        f"{destination}/{workflow_state['skill_name']}-gemini.tar.gz"
-                    )
-                elif target == "openai":
-                    workflow_state["zip_path"] = (
-                        f"{destination}/{workflow_state['skill_name']}-openai.zip"
-                    )
-                else:
-                    workflow_state["zip_path"] = f"{destination}/{workflow_state['skill_name']}.zip"
-
+            try:
+                package_report = json.loads(package_output)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError(f"Packaging did not return a report: {package_output}") from exc
+            if not package_report.get("ok") or not package_report.get("package_path"):
+                reason = ", ".join(package_report.get("errors", [])) or "Missing output path"
+                raise RuntimeError(f"Packaging failed: {reason}")
+            workflow_state["zip_path"] = package_report["package_path"]
+            output_lines.append(f"Package created: {workflow_state['zip_path']}")
             workflow_state["phases_completed"].append("package_skill")
         else:
-            # Dry run - show expected package format
-            if target == "gemini":
-                pkg_ext = "tar.gz"
-                pkg_file = f"{destination}/{workflow_state['skill_name']}-gemini.tar.gz"
-            elif target == "openai":
-                pkg_ext = "zip"
-                pkg_file = f"{destination}/{workflow_state['skill_name']}-openai.zip"
-            else:
-                pkg_ext = "zip"
-                pkg_file = f"{destination}/{workflow_state['skill_name']}.zip"
-
-            output_lines.append(
-                f"  [DRY RUN] Would package to {pkg_ext} file for {adaptor.PLATFORM_NAME}"
-            )
-            workflow_state["zip_path"] = pkg_file
+            # Different targets write ZIPs, directories, JSON or tarballs. Only
+            # the package report knows the final path.
+            output_lines.append(f"  [DRY RUN] Would package for {adaptor.PLATFORM_NAME}")
+            workflow_state["zip_path"] = "<package path from the packaging step>"
 
         output_lines.append("")
 
         # ===== PHASE 5: Upload (Optional) =====
-        has_api_key = False  # Initialize before conditional block
+        delivery_errors = []
         if auto_upload:
             phase_num = "5/5" if config_name else "4/4"
             action = "Validate with" if adaptor.VALIDATION_ONLY else "Upload to"
+            operation = "Validation" if adaptor.VALIDATION_ONLY else "Upload"
             output_lines.append(f"📤 PHASE {phase_num}: {action} {adaptor.PLATFORM_NAME}")
             output_lines.append("-" * 70)
             output_lines.append(f"Package file: {workflow_state['zip_path']}")
@@ -621,26 +594,30 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
 
             if not dry_run:
                 if not adaptor.supports_upload():
-                    output_lines.append("Local export only. Use the generated package directly.")
+                    output_lines.append("This target supports local packaging only.")
                 elif has_api_key or not adaptor.requires_api_key():
-                    upload_result = await upload_skill_tool(
-                        {"skill_zip": workflow_state["zip_path"], "target": target}
-                    )
-                    upload_output = upload_result[0].text if upload_result else ""
-                    output_lines.append(upload_output)
-                    if not upload_output or "❌" in upload_output:
-                        output_lines.append(
-                            f"❌ Provider request failed for {adaptor.PLATFORM_NAME}"
+                    try:
+                        upload_result = await upload_skill_tool(
+                            {"skill_zip": workflow_state["zip_path"], "target": target}
                         )
-                        return text_response("\n".join(output_lines))
-
-                    phase = "validate_skill" if adaptor.VALIDATION_ONLY else "upload_skill"
-                    workflow_state["phases_completed"].append(phase)
+                        upload_output = upload_result[0].text if upload_result else ""
+                        output_lines.append(upload_output)
+                        if not upload_output or "❌" in upload_output:
+                            delivery_errors.append(
+                                f"{operation} failed for {adaptor.PLATFORM_NAME}"
+                            )
+                        else:
+                            phase = "validate_skill" if adaptor.VALIDATION_ONLY else "upload_skill"
+                            workflow_state["phases_completed"].append(phase)
+                    except Exception as exc:
+                        delivery_errors.append(
+                            f"{operation} failed for {adaptor.PLATFORM_NAME}: {exc}"
+                        )
                 else:
                     # Platform-specific instructions for missing API key
-                    output_lines.append(f"⚠️  {env_var_name} not set - skipping upload")
+                    output_lines.append(f"⚠️  {env_var_name} not set - skipping {operation.lower()}")
                     output_lines.append("")
-                    output_lines.append("To enable automatic upload:")
+                    output_lines.append(f"To enable {operation.lower()}, set {env_var_name}.")
 
                     if target == "claude":
                         output_lines.append("  1. Get API key from https://console.anthropic.com/")
@@ -697,6 +674,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             if not dry_run:
                 from .marketplace_tools import publish_to_marketplace_tool
 
+                failed_targets = []
                 for mp_target in marketplace_targets:
                     mp_name = mp_target.get("marketplace", "")
                     mp_cat = mp_target.get("category", "development")
@@ -714,12 +692,20 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                         )
                         pub_output = pub_result[0].text if pub_result else "No output"
                         output_lines.append(pub_output)
-                        workflow_state["phases_completed"].append(
-                            f"publish_to_marketplace({mp_name})"
-                        )
+                        if not pub_result or not pub_output.startswith("✅"):
+                            failed_targets.append(mp_name)
+                        else:
+                            workflow_state["phases_completed"].append(
+                                f"publish_to_marketplace({mp_name})"
+                            )
                     except Exception as e:
+                        failed_targets.append(mp_name)
                         output_lines.append(f"Failed to publish to '{mp_name}': {str(e)}")
                     output_lines.append("")
+                if failed_targets:
+                    delivery_errors.append(
+                        "Marketplace publish failed: " + ", ".join(failed_targets)
+                    )
             else:
                 for mp_target in marketplace_targets:
                     mp_name = mp_target.get("marketplace", "")
@@ -728,6 +714,9 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                         f"  [DRY RUN] Would publish to marketplace '{mp_name}' (category: {mp_cat})"
                     )
                 output_lines.append("")
+
+        if delivery_errors:
+            raise RuntimeError("\n".join(delivery_errors))
 
         # ===== WORKFLOW SUMMARY =====
         output_lines.append("=" * 70)
@@ -764,9 +753,9 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             elif not adaptor.supports_upload():
                 output_lines.append("Local package ready for distribution.")
             elif auto_upload:
-                output_lines.append("📝 Manual upload required (see instructions above)")
+                output_lines.append(f"{operation} skipped. The local package is available.")
             else:
-                output_lines.append("📤 To upload:")
+                output_lines.append("To validate:" if adaptor.VALIDATION_ONLY else "To upload:")
                 output_lines.append(
                     f"   skill-seekers upload {workflow_state['zip_path']} --target {target}"
                 )

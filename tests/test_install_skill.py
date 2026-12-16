@@ -177,7 +177,7 @@ class TestInstallSkillPhaseOrchestration:
 
         # Mock package response
         mock_package.return_value = [
-            TextContent(type="text", text="✅ Package complete\n\nSaved to: output/react.zip")
+            TextContent(type="text", text='{"ok": true, "package_path": "output/react.zip"}')
         ]
 
         # Mock upload response
@@ -237,7 +237,7 @@ class TestInstallSkillPhaseOrchestration:
 
         # Mock package response
         mock_package.return_value = [
-            TextContent(type="text", text="✅ Package complete\n\nSaved to: output/custom.zip")
+            TextContent(type="text", text='{"ok": true, "package_path": "output/custom.zip"}')
         ]
 
         # Mock env (no API key - should skip upload)
@@ -378,6 +378,76 @@ class TestInstallSkillOptions:
 
         # Verify custom destination
         assert "Destination: /tmp/skills/" in output
+
+
+@pytest.mark.skipif(not MCP_AVAILABLE, reason="MCP package not installed")
+@pytest.mark.parametrize(
+    ("target", "failed_operation"),
+    [("markdown", None), ("claude", "Upload"), ("straitly", "Validation")],
+)
+async def test_marketplace_targets_are_previewed_and_failure_is_reported(
+    tmp_path, monkeypatch, target, failed_operation
+):
+    import json
+    from unittest.mock import AsyncMock
+    from skill_seekers.mcp.tools import marketplace_tools, packaging_tools, scraping_tools
+
+    cfg = tmp_path / "demo.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "name": "demo",
+                "marketplace_targets": [
+                    {"marketplace": "first"},
+                    {"marketplace": "second", "category": "team"},
+                ],
+            }
+        )
+    )
+    args = {
+        "config_path": str(cfg),
+        "auto_upload": failed_operation is not None,
+        "target": target,
+    }
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "unit-test")
+    monkeypatch.setenv("STRAITLY_API_KEY", "unit-test")
+    upload = AsyncMock(return_value=[TextContent(type="text", text="❌ Provider unavailable")])
+    monkeypatch.setattr(packaging_tools, "upload_skill_tool", upload)
+    publish = AsyncMock(
+        side_effect=[
+            [TextContent(type="text", text="✅ Published")],
+            [TextContent(type="text", text="❌ rejected")],
+        ]
+    )
+    monkeypatch.setattr(marketplace_tools, "publish_to_marketplace_tool", publish)
+    preview = (await install_skill_tool({**args, "dry_run": True}))[0].text
+    assert "first" in preview and "second" in preview
+    publish.assert_not_called()
+    success = [TextContent(type="text", text="✅ Complete")]
+    monkeypatch.setattr(scraping_tools, "scrape_docs_tool", AsyncMock(return_value=success))
+    package = AsyncMock(
+        return_value=[
+            TextContent(
+                type="text", text='{"ok":true,"package_path":"output/official package.zip"}'
+            )
+        ]
+    )
+    monkeypatch.setattr(packaging_tools, "package_skill_tool", package)
+    monkeypatch.setattr(
+        packaging_tools, "run_subprocess_with_streaming", lambda *_args, **_kwargs: ("ok", "", 0)
+    )
+    result = (await install_skill_tool(args))[0].text
+    assert publish.await_count == 2
+    assert upload.await_count == int(failed_operation is not None)
+    assert package.await_args.args[0]["json_output"] is True
+    if failed_operation:
+        assert upload.await_args.args[0]["skill_zip"] == "output/official package.zip"
+        assert f"{failed_operation} failed for" in result
+        assert "Provider unavailable" in result
+    assert "Marketplace publish failed: second" in result
+    assert "publish_to_marketplace(first)" in result
+    assert "publish_to_marketplace(second)" not in result
+    assert "WORKFLOW COMPLETE" not in result
 
 
 if __name__ == "__main__":

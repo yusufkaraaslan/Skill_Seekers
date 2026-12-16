@@ -387,7 +387,7 @@ AI-powered enhancement of SKILL.md.
 
 #### install_skill
 
-Fetch or read a config, scrape, enhance and package. Choose either `config_name` for a registered preset or `config_path` for a local JSON file. Set `destination` to control the output directory. Provider delivery requires `auto_upload=true`. This option defaults to `false` and controls the delivery step only. Use `dry_run=true` to preview the workflow.
+Fetch or read a config, scrape, enhance and package. Choose either `config_name` for a registered preset or `config_path` for a local JSON file. Set `destination` to control the output directory. Provider delivery requires `auto_upload=true`. This option defaults to `false` and controls the delivery step only. Use `dry_run=true` with a local config to preview its `marketplace_targets`. If delivery fails after packaging, the workflow retains the package, attempts the other requested marketplaces and reports the failed steps. A missing provider key skips that step during installation. For a job that must fail on a missing credential, use `package_skill(skill_dir="output/react", target="straitly", auto_upload=True, json_output=True)` and check `ok`.
 
 ```python
 install_skill(config_name="react", destination="build", dry_run=True)
