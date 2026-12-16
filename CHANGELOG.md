@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Claude skill enhancement** — Both the `enhance` command and the standalone `SkillEnhancer` now omit the hardcoded `temperature=0.3` from Claude requests. This fixes an SDK error that surfaced as an empty or truncated enhancement response. Thanks to @Goldloli. ([#495](https://github.com/yusufkaraaslan/Skill_Seekers/pull/495), fixes #480)
 - **Default Claude model** — API enhancement now uses `claude-sonnet-5-5` when no model is specified, replacing the retired `claude-sonnet-4-20250514`. Users can override the default with `--model`, `SKILL_SEEKER_MODEL`, or `ANTHROPIC_MODEL`, in that order. ([#513](https://github.com/yusufkaraaslan/Skill_Seekers/pull/513), fixes #511)
 - **Direct Claude API calls** — `AgentClient.call()` now omits `temperature` from native Anthropic requests even when a caller supplies it. MiniMax still receives the requested temperature when using the Anthropic protocol. ([#514](https://github.com/yusufkaraaslan/Skill_Seekers/pull/514), fixes #512)
+- **Documentation scraper lists and tables** — Bullet lists, numbered lists and tables on scraped HTML pages are now kept as Markdown in the page content and references. Before, only paragraphs, headings and code were extracted, so parameter tables and option lists were silently dropped, and a page made mostly of them was skipped as empty.
 
 ## [3.11.0] - 2026-11-27
 
