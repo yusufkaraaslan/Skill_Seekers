@@ -457,6 +457,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         "phases_completed": [],
     }
 
+    downloaded_config = None
     try:
         # ===== PHASE 1: Fetch Config (if needed) =====
         if config_name:
@@ -467,34 +468,26 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             output_lines.append("")
 
             if not dry_run:
-                # Call fetch_config_tool directly
+                from skill_seekers.services.path_safety import new_install_config_dir
+
+                downloaded_config = new_install_config_dir(config_name)
                 fetch_result = await fetch_config_tool(
-                    {"config_name": config_name, "destination": destination}
+                    {"config_name": config_name, "destination": downloaded_config.name}
                 )
 
-                # Parse result to extract config path
-                fetch_output = fetch_result[0].text
-                output_lines.append(fetch_output)
-                output_lines.append("")
-
-                # Extract config path from output
-                # Expected format: "📂 Saved to: configs/react.json"
-                match = re.search(r"(?i)saved to:\s*(.+\.json)", fetch_output)
-                if match:
-                    workflow_state["config_path"] = match.group(1).strip()
-                    output_lines.append(f"✅ Config fetched: {workflow_state['config_path']}")
-                else:
-                    return [
-                        TextContent(
-                            type="text",
-                            text="\n".join(output_lines) + "\n\n❌ Failed to fetch config",
-                        )
-                    ]
-
+                # A new per-install directory cannot contain a stale download.
+                # Progress messages are presentation, not a path protocol.
+                fetched = Path(downloaded_config.name) / f"{config_name}.json"
+                if not fetched.is_file() or fetched.is_symlink():
+                    output_lines.extend(part.text for part in fetch_result)
+                    output_lines.append("❌ Failed to fetch config")
+                    return [TextContent(type="text", text="\n".join(output_lines))]
+                workflow_state["config_path"] = str(fetched)
+                output_lines.append(f"✅ Fetched temporary config for {config_name}")
                 workflow_state["phases_completed"].append("fetch_config")
             else:
                 output_lines.append("  [DRY RUN] Would fetch config from API")
-                workflow_state["config_path"] = f"{destination}/{config_name}.json"
+                workflow_state["config_path"] = f"configs/<temporary>/{config_name}.json"
 
             output_lines.append("")
 
@@ -509,7 +502,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         if not dry_run:
             # Load config to get skill name
             try:
-                with open(workflow_state["config_path"]) as f:
+                with open(workflow_state["config_path"], encoding="utf-8") as f:
                     config = json.load(f)
                     workflow_state["skill_name"] = config.get("name", "unknown")
                     workflow_state["config_data"] = config
@@ -521,6 +514,10 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     )
                 ]
 
+            from skill_seekers.services.path_safety import validate_path_segment
+
+            name = validate_path_segment(workflow_state["skill_name"], label="skill name")
+            workflow_state["skill_dir"] = str(Path(destination) / name)
             # Call scrape_docs_tool (does NOT include enhancement)
             output_lines.append("Scraping documentation (this may take 20-45 minutes)...")
             output_lines.append("")
@@ -528,6 +525,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             scrape_result = await scrape_docs_tool(
                 {
                     "config_path": workflow_state["config_path"],
+                    "output_dir": workflow_state["skill_dir"],
                     "unlimited": unlimited,
                     "enhance_local": False,  # Enhancement is separate phase
                     "skip_scrape": False,
@@ -553,7 +551,6 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     )
                 ]
 
-            workflow_state["skill_dir"] = f"{destination}/{workflow_state['skill_name']}"
             workflow_state["phases_completed"].append("scrape_docs")
         else:
             output_lines.append("  [DRY RUN] Would scrape documentation")
@@ -855,3 +852,6 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         for phase in workflow_state["phases_completed"]:
             output_lines.append(f"  ✓ {phase}")
         return [TextContent(type="text", text="\n".join(output_lines))]
+    finally:
+        if downloaded_config is not None:
+            downloaded_config.cleanup()

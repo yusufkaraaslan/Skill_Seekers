@@ -570,6 +570,14 @@ class TestParseRefFrontmatter:
         assert fm == {"foo": "bar", "num": 42}
         assert body == "body text\n"
 
+    def test_indented_dashes_are_part_of_a_yaml_literal(self):
+        from skill_seekers.cli.adaptors.pinecone_adaptor import PineconeAdaptor
+
+        content = "---\ndescription: |-\n  first\n  ---\n  last\n---\nBody\n"
+        fm, body = PineconeAdaptor._parse_ref_frontmatter(content)
+        assert fm == {"description": "first\n---\nlast"}
+        assert body == "Body\n"
+
     def test_parse_no_frontmatter(self):
         """Content without leading --- returns empty dict + original content."""
         from skill_seekers.cli.adaptors.pinecone_adaptor import PineconeAdaptor

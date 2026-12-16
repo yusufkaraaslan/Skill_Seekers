@@ -14,6 +14,7 @@ from typing import Any
 from .base import SkillAdaptor, SkillMetadata
 from .streaming_adaptor import StreamingAdaptorMixin
 from skill_seekers.cli.arguments.common import DEFAULT_CHUNK_TOKENS, DEFAULT_CHUNK_OVERLAP_TOKENS
+from skill_seekers.cli.skill_markdown import split_frontmatter
 
 # Pinecone metadata value limit: 40 KB per vector
 PINECONE_METADATA_BYTES_LIMIT = 40_000
@@ -50,20 +51,17 @@ class PineconeAdaptor(StreamingAdaptorMixin, SkillAdaptor):
             Tuple of (frontmatter dict, content with frontmatter stripped).
             If no frontmatter, returns ({}, original content).
         """
-        if not content.startswith("---"):
-            return {}, content
-
-        parts = content.split("---", 2)
-        if len(parts) < 3:
+        header, body = split_frontmatter(content)
+        if header is None:
             return {}, content
 
         try:
             import yaml
 
-            fm = yaml.safe_load(parts[1])
+            fm = yaml.safe_load(header)
             if not isinstance(fm, dict):
                 return {}, content
-            return fm, parts[2].lstrip("\n")
+            return fm, body.lstrip("\n")
         except Exception:
             return {}, content
 

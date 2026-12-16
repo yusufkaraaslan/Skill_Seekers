@@ -590,7 +590,7 @@ class RssToSkillConverter(DocumentSkillBuilder):
 
     def _generate_reference_file(
         self,
-        _cat_key: str,
+        cat_key: str,
         cat_data: dict[str, Any],
         _section_num: int | None = None,
         _total_sections: int | None = None,
@@ -599,10 +599,10 @@ class RssToSkillConverter(DocumentSkillBuilder):
 
         Articles are grouped by feed tag, so the section-number/total
         arguments the base ``build_skill`` passes are ignored — filenames come
-        from the sanitized category title instead.
+        from the category key instead.
         """
-        safe_name = self._sanitize_filename(cat_data["title"])
-        filepath = f"{self.skill_dir}/references/{safe_name}.md"
+        filename = self._category_reference_filename(cat_key)
+        filepath = f"{self.skill_dir}/references/{filename}"
 
         articles = cat_data["articles"]
 
@@ -664,10 +664,10 @@ class RssToSkillConverter(DocumentSkillBuilder):
 
             total_articles = 0
             for cat_key, cat_data in sorted(categorized.items()):
-                safe_name = self._sanitize_filename(cat_data["title"])
+                filename = self._category_reference_filename(cat_key)
                 count = len(cat_data["articles"])
                 total_articles += count
-                f.write(f"- [{cat_data['title']}]({safe_name}.md) ({count} articles)\n")
+                f.write(f"- [{cat_data['title']}]({filename}) ({count} articles)\n")
 
             f.write(f"\n**Total articles:** {total_articles}\n\n")
 
@@ -825,9 +825,9 @@ class RssToSkillConverter(DocumentSkillBuilder):
             f.write("## 🗺️ Navigation\n\n")
             f.write("**Reference Files:**\n\n")
             for cat_key, cat_data in sorted(categorized.items()):
-                safe_name = self._sanitize_filename(cat_data["title"])
+                filename = self._category_reference_filename(cat_key)
                 f.write(
-                    f"- `references/{safe_name}.md` - {cat_data['title']}"
+                    f"- `references/{filename}` - {cat_data['title']}"
                     f" ({len(cat_data['articles'])} articles)\n"
                 )
             f.write("\n")
@@ -869,6 +869,11 @@ class RssToSkillConverter(DocumentSkillBuilder):
             return None
         dates.sort()
         return (dates[0][:10], dates[-1][:10])
+
+    @staticmethod
+    def _category_reference_filename(cat_key: str) -> str:
+        """Keep the index reserved; sanitized category keys never contain hyphens."""
+        return "index-category.md" if cat_key == "index" else f"{cat_key}.md"
 
     def _sanitize_filename(self, name: str) -> str:
         """Convert a string to a safe filename.

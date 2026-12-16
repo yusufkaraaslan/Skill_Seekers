@@ -800,21 +800,18 @@ Remove a config source.
 
 #### fetch_config
 
-Fetch configs from a git source.
+Fetch a named config from the API, an explicit Git URL or a registered source. To list API configs, omit `config_name`.
 
-**Parameters:**
+| Name | Type | Purpose |
+| --- | --- | --- |
+| `config_name` | string | Single config name, required for Git sources |
+| `destination` | string | Defaults to `configs`. Choose `configs/team` for a subdirectory |
+| `source` | string | Registered source name |
+| `git_url` | string | Git repository containing configs |
+| `branch` | string | Branch for the Git URL |
+| `list_available`, `category` | boolean, string | List API entries and optionally filter by category |
 
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `source` | string | Yes | Source name |
-| `config_name` | string | No | Specific config to fetch |
-
-**Example:**
-```python
-# Natural language
-"Fetch configs from my source"
-"Get the react config from configs source"
-```
+The server resolves paths from its working directory. A destination or filename that resolves outside `configs/` fails before downloading. A direct fetch can replace a file with the same name. For automatic installs, `install_skill(config_name="react", destination="build")` stages the config in a temporary directory under `configs/`. The build uses the downloaded version and leaves any project preset intact. `destination` on the install tool controls the skill output.
 
 ---
 

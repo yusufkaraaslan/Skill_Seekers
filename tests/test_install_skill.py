@@ -10,6 +10,7 @@ Tests the complete workflow orchestration for A1.7:
 - CLI integration
 """
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -151,13 +152,13 @@ class TestInstallSkillPhaseOrchestration:
     ):
         """Test complete workflow when config_name is provided"""
 
-        # Mock fetch_config response
-        mock_fetch.return_value = [
-            TextContent(
-                type="text",
-                text="✅ Config fetched successfully\n\nConfig saved to: configs/react.json",
+        async def download(args):
+            (Path(args["destination"]) / "react.json").write_text(
+                '{"name":"react"}', encoding="utf-8"
             )
-        ]
+            return [TextContent(type="text", text="Downloaded successfully")]
+
+        mock_fetch.side_effect = download
 
         # Mock config file read
         import json
@@ -187,6 +188,11 @@ class TestInstallSkillPhaseOrchestration:
 
         # Run the workflow
         result = await install_skill_tool({"config_name": "react", "auto_upload": True})
+
+        # Skill output stays caller-chosen; the config JSON stays in configs/ (#496).
+        download = Path(mock_fetch.call_args[0][0]["destination"])
+        assert download.parent == Path("configs").resolve()
+        assert not download.exists()
 
         output = result[0].text
 

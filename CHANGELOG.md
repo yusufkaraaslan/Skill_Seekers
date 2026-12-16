@@ -20,7 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The workspace groups navigation in a collapsible sidebar, separates Settings from Environment, and adapts to smaller screens. Editors warn before discarding unsaved changes.
 - Local and combined builds link to project guides, API sections, and examples in the generated references. Quality checks evaluate the usefulness of links and instructions in short guides. `create --help` lists common options and `--help-all` shows the full set.
 
+### Security
+
+- **Gemini archives** — Gemini checks the entire archive before extracting files. Replace symbolic links with regular files before packaging. Hard-linked references are stored as independent files. Thanks to @fuqi-jia for the report (#508) and @sarankumar1325 for the upload checks (#509).
+- **MCP config downloads** — Both servers keep `fetch_config` writes inside `configs/`. For a custom location, use a subdirectory such as `configs/team`. Named installs use temporary downloads so an existing project preset survives a failed build. See the [MCP reference](docs/reference/MCP_REFERENCE.md#fetch_config). Thanks to @pzr21 for reporting #496 and @adembilge for the shared path checks (#510).
+
 ### Fixed
+
+- **RAG exports** — Standard packaging keeps short passages, including a final instruction below the minimum chunk size. Rebuild affected exports from the original documents. Thanks to @shlokbam for reporting #502 and fixing it in #503.
+- **Skill metadata** — Markdown, Pinecone, OpenCode and marketplace readers now recognize frontmatter delimiters only on their own lines. OpenCode also reads quoted and multiline descriptions consistently. Thanks to @hyofeng for the shared parser (#520).
+- **RSS references** — An `index` tag keeps its articles in `references/index-category.md` alongside the navigation index. Thanks to @Manoj7ar (#519).
+- **WebVTT transcripts** — Numeric cue text such as `2026` survives transcription. Numeric cue identifiers stay out of the transcript. Thanks to @zealous1 for reporting #481 and @kolinabir for fixing it (#517).
+- **Router files** — Router generation reads configs and writes Markdown and JSON in UTF-8, including on systems with a different default encoding. Thanks to @stella-h-choi for the Markdown fix (#505).
+- **Configuration updates** — `sync-config` respects directory and page-file roots, follows versioned starting URLs and uses navigation pages to discover matching links. Incomplete discovery from a transient failure or an exhausted page budget exits with status 1 and leaves the file unchanged. Review `sync-config` output before using `--apply`. Thanks to @chuenchen309 for aligning crawl scope (#499), building on @goranai's work in #488.
+- **Documentation extraction** — Lists, tables and instructions around embedded examples survive extraction and reference generation. Re-scrape affected pages to recover missing content. Thanks to @alialrikabi313 for list and table support (#527).
+- **MiniMax M4** — Explicit `AgentClient.call_with_video` calls support inline video over both API protocols. Leave thinking at its default or choose `adaptive` for M4. The CLI video scraper still uses frames. Thanks to @octo-patch (#507).
 
 - Workspace builds now pass converter-specific flags through the shared CLI parser and respect explicit source choices for ambiguous inputs. Previews no longer appear as completed builds in skill history, and jobs with identical skill names use the correct output directory.
 - Local rebuilds retire stale generated references while preserving edited notes. Installation failures keep a completed build available for retry and protect existing copies during replacement.
