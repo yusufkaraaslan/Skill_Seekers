@@ -358,6 +358,17 @@ def test_explicit_m4_inline_video(requests_sent, monkeypatch, tmp_path, protocol
         ]
 
 
+@pytest.mark.parametrize("protocol", ["openai", "anthropic"])
+def test_m4_video_rejects_disabled_thinking(requests_sent, monkeypatch, tmp_path, protocol):
+    monkeypatch.setenv("MINIMAX_API_PROTOCOL", protocol)
+    clip = tmp_path / "sample.mp4"
+    clip.write_bytes(b"video")
+    client = AgentClient(mode="api", provider="minimax", api_key="fixture", model="MiniMax-M4")
+    with pytest.raises(ValueError, match="adaptive"):
+        client.call_with_video("Read", clip, thinking="disabled")
+    assert not requests_sent
+
+
 def test_video_keeps_m3_default(requests_sent, tmp_path):
     video = tmp_path / "clip.mp4"
     video.write_bytes(b"video")

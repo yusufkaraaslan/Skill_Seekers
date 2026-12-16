@@ -70,7 +70,7 @@ arguments and environment overrides still take precedence.
 For inline video, select `MiniMax-M4` with either the OpenAI-compatible or
 Anthropic-compatible protocol. The default `MiniMax-M3` uses the OpenAI-compatible
 protocol for video. `AgentClient.call_with_video()` accepts MP4, AVI, MOV or MKV
-clips up to 50 MB.
+clips up to 50 MB. Leave thinking at the provider default or select `adaptive` for M4. The client rejects `disabled` before sending a request. The normal video scraper still uses its frame-based workflow.
 
 Choose the region and protocol that match your account:
 

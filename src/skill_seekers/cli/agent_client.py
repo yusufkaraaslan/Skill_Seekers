@@ -167,7 +167,7 @@ API_PROVIDERS: tuple[dict[str, Any], ...] = (
         "thinking_modes": MINIMAX_THINKING_MODES,
         "thinking_env": "MINIMAX_THINKING",
         "thinking_protocols": ("openai", "anthropic"),
-        "model_thinking_modes": {"MiniMax-M3.1-Flash": ("adaptive",)},
+        "model_thinking_modes": {"MiniMax-M3.1-Flash": ("adaptive",), "MiniMax-M4": ("adaptive",)},
         "media_default_model": MINIMAX_IMAGE_MODEL,
         "temperature_in_extra_body": True,
     },
