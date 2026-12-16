@@ -960,7 +960,8 @@ skill-seekers package SKILL_DIRECTORY [options]
 | | `--target` | auto | Select a package format. Defaults to Markdown when no provider is detected |
 | | `--no-open` | | Don't open output folder |
 | | `--skip-quality-check` | | Skip quality checks |
-| | `--upload` | | Auto-upload after packaging |
+| | `--upload` | | Request upload or chat validation after packaging |
+| | `--json` | | Return the [package path and delivery results](../guides/UPLOAD_GUIDE.md#read-a-package-report) |
 | | `--streaming` | | Streaming mode for large docs |
 | | `--streaming-chunk-chars` | 4000 | Max chars per chunk (streaming) |
 | | `--streaming-overlap-chars` | 200 | Overlap between chunks (chars) |
@@ -984,6 +985,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | Qwen | ZIP | `--target qwen` |
 | OpenRouter | ZIP | `--target openrouter` |
 | Requesty | ZIP | `--target requesty` |
+| [LiteLLM](../features/ENHANCEMENT_MODES.md#litellm) | ZIP | `--target litellm` |
 | Together AI | ZIP | `--target together` |
 | Fireworks AI | ZIP | `--target fireworks` |
 | LangChain | Documents | `--target langchain` |

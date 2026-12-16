@@ -583,7 +583,8 @@ Examples:
         # Get API key
         api_key = args.api_key
         if not api_key:
-            api_key = os.environ.get(adaptor.get_env_var_name(), "").strip()
+            env_name = adaptor.get_env_var_name()
+            api_key = os.environ.get(env_name, "").strip() if env_name else ""
 
         if not api_key and adaptor.requires_api_key():
             print(f"❌ Error: {adaptor.get_env_var_name()} not set")

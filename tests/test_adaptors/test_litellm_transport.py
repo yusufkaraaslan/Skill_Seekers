@@ -290,3 +290,91 @@ class TestRealSdkOffline:
         )
         assert response.choices[0].message.content == "# Enhanced via real SDK"
         assert response.choices[0].finish_reason == "stop"
+
+
+def test_create_and_enhance_honor_explicit_sdk_provider(
+    tmp_path, monkeypatch, fake_litellm, capsys
+):
+    """Auto mode should use the selected SDK once per operation without borrowing a key."""
+    from skill_seekers.cli.main import main
+
+    calls, _ = fake_litellm
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SKILL_SEEKER_PROVIDER", "litellm")
+    monkeypatch.setenv("LITELLM_MODEL", "vertex_ai/gemini-2.5-flash")
+    monkeypatch.setenv("OPENAI_API_KEY", "unrelated-key")
+    source = tmp_path / "site"
+    source.mkdir()
+    (source / "guide.md").write_text("# Guide\nRead the release checklist.", encoding="utf-8")
+
+    assert main(["create", "./site", "--name", "mobile", "--enhance-level", "1", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] and report["enhanced"]
+    assert len(calls) == 1
+    assert (tmp_path / "output/mobile/SKILL.md").read_text(
+        encoding="utf-8"
+    ) == "# Enhanced instructions"
+    assert main(["enhance", "output/mobile"]) == 0
+    assert len(calls) == 2
+    assert all(
+        call["model"] == "vertex_ai/gemini-2.5-flash" and "api_key" not in call for call in calls
+    )
+
+
+def test_documentation_enhancement_allows_sdk_credentials(skill_dir, monkeypatch, fake_litellm):
+    from skill_seekers.cli.doc_scraper import _run_enhancement
+
+    calls, _ = fake_litellm
+    monkeypatch.setenv("SKILL_SEEKER_PROVIDER", "litellm")
+    ctx = SimpleNamespace(
+        get_agent_client=AgentClient,
+        enhancement=SimpleNamespace(api_key=None, level=1),
+    )
+    _run_enhancement({"name": skill_dir.name, "output_dir": str(skill_dir)}, ctx, None)
+    assert len(calls) == 1 and "api_key" not in calls[0]
+    assert (skill_dir / "SKILL.md").read_text(encoding="utf-8") == "# Enhanced instructions"
+
+
+async def test_mcp_requires_opt_in_for_sdk_validation(skill_dir, fake_litellm, monkeypatch):
+    from skill_seekers.mcp.tools.packaging_tools import enhance_skill_tool, package_skill_tool
+
+    calls, _ = fake_litellm
+    monkeypatch.setenv("LITELLM_MODEL", "vertex_ai/gemini-2.5-flash")
+    assert AgentClient.detect_default_target() == "markdown"
+    monkeypatch.setenv("SKILL_SEEKER_PROVIDER", "litellm")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "unrelated-key")
+    assert AgentClient.detect_default_target() == "litellm"
+
+    args = {"skill_dir": str(skill_dir), "json_output": True}
+    for opt in ({}, {"auto_upload": False}):
+        result = json.loads((await package_skill_tool({**args, **opt}))[0].text)
+        assert result["ok"] and result["target"] == "litellm"
+        assert result["uploaded"] is None and result["upload_result"] is None
+    assert not calls
+
+    report = json.loads((await package_skill_tool({**args, "auto_upload": True}))[0].text)
+    assert report["ok"] and report["uploaded"] is None
+    assert report["upload_result"] == {"model": "vertex_ai/gemini-2.5-flash", "validated": True}
+    assert len(calls) == 1 and "api_key" not in calls[0]
+    response = await enhance_skill_tool({"skill_dir": str(skill_dir), "mode": "api"})
+    assert "❌" not in response[0].text
+    assert len(calls) == 2 and "api_key" not in calls[1]
+
+
+@pytest.mark.parametrize("provider", [None, "litellm"])
+async def test_mcp_explicit_local_mode_stays_local(skill_dir, fake_litellm, monkeypatch, provider):
+    """A local request must not fall through to an API selected by the environment."""
+    from unittest.mock import Mock
+    from skill_seekers.mcp.tools import packaging_tools
+
+    if provider:
+        monkeypatch.setenv("SKILL_SEEKER_PROVIDER", provider)
+    run = Mock(return_value=("done", "", 0))
+    monkeypatch.setattr(packaging_tools, "run_subprocess_with_streaming", run)
+    result = await packaging_tools.enhance_skill_tool(
+        {"skill_dir": str(skill_dir), "mode": "local"}
+    )
+    assert "❌" not in result[0].text
+    cmd = run.call_args.args[0]
+    assert cmd[cmd.index("--mode") + 1] == "LOCAL"
+    assert not fake_litellm[0]

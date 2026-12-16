@@ -662,21 +662,21 @@ class CreateCommand:
                 from skill_seekers.cli.adaptors import get_adaptor
                 from skill_seekers.cli.agent_client import PROVIDER_TARGET_MAP
 
-                api_key = ctx.enhancement.api_key or client.api_key
-                if api_key:
-                    target = PROVIDER_TARGET_MAP.get(client.provider or "", "claude")
-                    adaptor = get_adaptor(target)
-                    if adaptor.supports_enhancement():
-                        success = adaptor.enhance(Path(skill_dir), api_key)
-                        if success:
-                            logger.info("API enhancement complete! (%s)", adaptor.PLATFORM_NAME)
-                        else:
-                            logger.warning("API enhancement did not complete")
-                        return success
-                    else:
-                        logger.warning("%s does not support AI enhancement", adaptor.PLATFORM_NAME)
-                else:
+                target = PROVIDER_TARGET_MAP.get(client.provider or "", "claude")
+                adaptor = get_adaptor(target)
+                api_key = ctx.enhancement.api_key or client.api_key or ""
+                if not adaptor.supports_enhancement():
+                    logger.warning("%s does not support AI enhancement", adaptor.PLATFORM_NAME)
+                    return False
+                if not api_key and adaptor.requires_api_key():
                     logger.warning("No API key available for enhancement")
+                    return False
+                success = adaptor.enhance(Path(skill_dir), api_key)
+                if success:
+                    logger.info("API enhancement complete! (%s)", adaptor.PLATFORM_NAME)
+                else:
+                    logger.warning("API enhancement did not complete")
+                return success
             elif ctx.enhancement.mode == "api":
                 logger.error("API enhancement requires a configured provider key and SDK.")
             else:

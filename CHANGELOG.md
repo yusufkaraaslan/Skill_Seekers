@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **LiteLLM** — Install `skill-seekers[litellm]` to use `--target litellm` with provider-qualified models and SDK-managed credentials. Set `SKILL_SEEKER_PROVIDER=litellm` for creation and automated enhancement. Packaging alone runs locally. Thanks to @prodmanpd for the SDK transport and offline coverage (#506). See [LiteLLM setup](docs/features/ENHANCEMENT_MODES.md#litellm).
+
 - **Package reports** — `skill-seekers package DIR --json` and FastMCP `package_skill(json_output=True)` return the package path, provider outcome and marketplace result. Scripts can check `upload_result.validated` and the model for chat validation, `uploaded` for a persistent upload, and `marketplace.success` for plugin publication. See the [upload guide](docs/guides/UPLOAD_GUIDE.md#read-a-package-report).
 
 - **[Developer workspace](docs/guides/WEB_UI.md)** — Open `skill-seekers ui` and start a draft from a URL, repository, or local path. The workspace suggests a source type and skill name, shows the output path, and lets you preview a build without fetching sources, running an agent, or writing a skill.
@@ -31,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **MCP config downloads** — Both servers keep `fetch_config` writes inside `configs/`. For a custom location, use a subdirectory such as `configs/team`. Named installs use temporary downloads so an existing project preset survives a failed build. See the [MCP reference](docs/reference/MCP_REFERENCE.md#fetch_config). Thanks to @pzr21 for reporting #496 and @adembilge for the shared path checks (#510).
 
 ### Fixed
+
+- MCP `enhance_skill(mode="local")` explicitly selects the local agent, including when an API provider is configured. A local request no longer requires an API-capable package target.
 
 - OpenAI-compatible chat providers check for their own credentials before sending instructions. Error messages name the required environment variable. Thanks to @2867297362mjb-sketch, @HashimSyedUBC and @prodmanpd for the provider contributions that led to these shared checks (#498, #500, #506).
 

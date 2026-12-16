@@ -140,6 +140,7 @@ def test_missing_credentials_stop_before_transport(skill_dir, requesty_http, tmp
     assert not ok
     assert "REQUESTY_API_KEY" in reason
     assert not adaptor.upload(package, "   ")["success"]
+    assert not adaptor.enhance(skill_dir, "")
     assert not requests
 
 

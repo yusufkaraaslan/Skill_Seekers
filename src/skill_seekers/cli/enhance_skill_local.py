@@ -1068,7 +1068,9 @@ def _run_api_enhance(target: str, api_key: str, args) -> None:
 
     from skill_seekers.cli.enhance_skill import main as api_main
 
-    new_argv = [sys.argv[0], str(args.skill_directory), "--target", target, "--api-key", api_key]
+    new_argv = [sys.argv[0], str(args.skill_directory), "--target", target]
+    if api_key:
+        new_argv.extend(["--api-key", api_key])
     if getattr(args, "dry_run", False):
         new_argv.append("--dry-run")
     sys.argv = new_argv

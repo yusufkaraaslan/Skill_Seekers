@@ -233,6 +233,12 @@ def _media_type(path: Path, fallback: str) -> str:
     return _FALLBACK_MEDIA_TYPES.get(path.suffix.lower(), fallback)
 
 
+def configured_sdk_provider() -> str | None:
+    """Return an explicitly selected provider that manages its own credentials."""
+    provider = os.environ.get("SKILL_SEEKER_PROVIDER", "").strip().lower()
+    return provider if PROVIDER_META.get(provider, {}).get("key_optional") else None
+
+
 def get_provider_api_keys() -> dict[str, str | None]:
     """Map target name → API key from env, in registry order."""
     return {
@@ -244,7 +250,9 @@ def get_provider_api_keys() -> dict[str, str | None]:
 
 
 def detect_api_target() -> tuple[str, str] | None:
-    """First provider (in registry priority order) with a key set → (target, key)."""
+    """Return the explicit SDK target or the first configured target and its key."""
+    if provider := configured_sdk_provider():
+        return PROVIDER_META[provider]["target"], ""
     for p in API_PROVIDERS:
         for var in p["env_vars"]:
             key = os.environ.get(var)
@@ -413,10 +421,7 @@ class AgentClient:
         self.base_url = base_url
         self.model = model
         if not provider and not api_key:
-            # A key-optional provider (LiteLLM) has no key to detect.
-            forced = os.environ.get("SKILL_SEEKER_PROVIDER", "").strip().lower()
-            if PROVIDER_META.get(forced, {}).get("key_optional"):
-                provider = forced
+            provider = configured_sdk_provider()
         if api_key:
             self.api_key = api_key
             self.provider = provider or self._detect_provider_from_key(api_key)
@@ -1239,7 +1244,7 @@ class AgentClient:
 
         Returns:
             (api_key, provider) tuple. Provider is "anthropic", "moonshot", "google",
-            "openai", "minimax", or "litellm".
+            "openai", or "minimax". SDK-managed targets are selected separately.
             Returns (None, None) if no key found.
         """
         for env_var, provider in API_KEY_MAP.items():
@@ -1286,6 +1291,8 @@ class AgentClient:
         Returns platform name: "claude", "kimi", "gemini", "openai", "minimax",
         "litellm", or "markdown" (fallback).
         """
+        if sdk_provider := configured_sdk_provider():
+            return PROVIDER_META[sdk_provider]["target"]
         _, provider = AgentClient.detect_api_key()
         if provider:
             return PROVIDER_TARGET_MAP.get(provider, "markdown")

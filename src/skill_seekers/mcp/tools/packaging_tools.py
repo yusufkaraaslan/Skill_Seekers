@@ -207,7 +207,7 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
         ]
 
     # Check if enhancement is supported
-    if not adaptor.supports_enhancement():
+    if mode == "api" and not adaptor.supports_enhancement():
         return [
             TextContent(
                 type="text", text=f"❌ {adaptor.PLATFORM_NAME} does not support AI enhancement"
@@ -215,7 +215,8 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
         ]
 
     output_lines = []
-    output_lines.append(f"🚀 Enhancing skill with {adaptor.PLATFORM_NAME}")
+    backend = "a local coding agent" if mode == "local" else adaptor.PLATFORM_NAME
+    output_lines.append(f"🚀 Enhancing skill with {backend}")
     output_lines.append("-" * 70)
     output_lines.append(f"Skill directory: {skill_dir}")
     output_lines.append(f"Mode: {mode}")
@@ -227,7 +228,13 @@ async def enhance_skill_tool(args: dict) -> list[TextContent]:
         output_lines.append("Running enhancement in headless mode...")
         output_lines.append("")
 
-        cmd = [sys.executable, str(CLI_DIR / "enhance_skill_local.py"), str(skill_dir)]
+        cmd = [
+            sys.executable,
+            str(CLI_DIR / "enhance_skill_local.py"),
+            str(skill_dir),
+            "--mode",
+            "LOCAL",
+        ]
 
         try:
             stdout, stderr, returncode = run_subprocess_with_streaming(cmd, timeout=900)

@@ -2752,21 +2752,17 @@ def _run_enhancement(
             from skill_seekers.cli.adaptors import get_adaptor
             from skill_seekers.cli.agent_client import PROVIDER_TARGET_MAP
 
-            # Use AgentClient's API key detection (respects priority: CLI > config > env)
-            api_key = ctx.enhancement.api_key or agent_client.api_key
-            if api_key:
-                target = PROVIDER_TARGET_MAP.get(agent_client.provider or "", "claude")
-                adaptor = get_adaptor(target)
-                if adaptor.supports_enhancement():
-                    success = adaptor.enhance(Path(skill_dir), api_key)
-                    if success:
-                        logger.info("✅ API enhancement complete! (%s)", adaptor.PLATFORM_NAME)
-                    else:
-                        logger.warning("⚠️  API enhancement did not complete")
-                else:
-                    logger.warning("⚠️  %s does not support AI enhancement", adaptor.PLATFORM_NAME)
-            else:
+            target = PROVIDER_TARGET_MAP.get(agent_client.provider or "", "claude")
+            adaptor = get_adaptor(target)
+            api_key = ctx.enhancement.api_key or agent_client.api_key or ""
+            if not adaptor.supports_enhancement():
+                logger.warning("⚠️  %s does not support AI enhancement", adaptor.PLATFORM_NAME)
+            elif not api_key and adaptor.requires_api_key():
                 logger.warning("⚠️  No API key available for enhancement")
+            elif adaptor.enhance(Path(skill_dir), api_key):
+                logger.info("✅ API enhancement complete! (%s)", adaptor.PLATFORM_NAME)
+            else:
+                logger.warning("⚠️  API enhancement did not complete")
         else:
             # Local mode enhancement
             from skill_seekers.cli.enhance_skill_local import LocalSkillEnhancer

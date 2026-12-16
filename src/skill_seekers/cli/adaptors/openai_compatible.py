@@ -309,7 +309,7 @@ Always prioritize accuracy by consulting the attached documentation files before
         return self.ENV_VAR_NAME
 
     def supports_upload(self) -> bool:
-        """OpenAI-compatible platforms support uploading via their API."""
+        """The upload command validates a package with a chat request."""
         return True
 
     def supports_enhancement(self) -> bool:
@@ -322,6 +322,9 @@ Always prioritize accuracy by consulting the attached documentation files before
 
     def enhance(self, skill_dir: Path, api_key: str) -> bool:
         """Enhance SKILL.md via the platform's compatible API."""
+        if self.requires_api_key() and not (api_key or "").strip():
+            print(f"❌ {self.get_env_var_name()} not set. Export your API key first.")
+            return False
         return self._enhance_skill_md_via_client(
             skill_dir,
             api_key,
