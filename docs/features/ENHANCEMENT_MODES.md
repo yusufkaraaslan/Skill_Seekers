@@ -11,6 +11,28 @@ Skill Seekers supports **4 enhancement modes** for different use cases:
 3. **Daemon** - Fully detached process, continues after parent exits
 4. **Terminal** - Opens new terminal window (interactive)
 
+## LiteLLM
+
+Use the optional LiteLLM SDK to route an enhancement through a provider's own credentials. First configure the credentials required by the [routed provider](https://docs.litellm.ai/docs/providers). For example, a Vertex AI user can follow the [LiteLLM Vertex AI guide](https://docs.litellm.ai/docs/providers/vertex) and choose a model enabled for their project.
+
+```bash
+pip install "skill-seekers[litellm]"
+skill-seekers enhance output/mobile --target litellm --model vertex_ai/gemini-2.5-flash
+```
+
+To use the same routing for `create`, enhancement workflows and automatic target selection, set both variables in the current process or CI job.
+
+```bash
+export SKILL_SEEKER_PROVIDER=litellm
+export LITELLM_MODEL=vertex_ai/gemini-2.5-flash
+skill-seekers create ./docs --name mobile --enhance-level 1 --json
+skill-seekers package output/mobile --target litellm --json
+```
+
+The model selection order is `--model` where supported, `SKILL_SEEKER_MODEL`, `LITELLM_MODEL`, then `openai/gpt-4o-mini`. Setting only `LITELLM_MODEL` leaves automatic provider selection unchanged. A direct `--api-key` is forwarded to the selected provider. Otherwise the SDK manages its credentials.
+
+Enhancement reads instructions and references. Packaging writes a local ZIP. Explicit `--upload` or `auto_upload=true` validates the packaged instructions through the saved model. It may incur API charges and creates no hosted skill. See [package reports](../guides/UPLOAD_GUIDE.md#read-a-package-report) for the validation fields.
+
 ## Multi-Agent Support (NEW)
 
 All enhancement modes now support **multiple local coding agents**:

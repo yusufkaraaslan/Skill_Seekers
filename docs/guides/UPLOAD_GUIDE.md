@@ -1,6 +1,26 @@
 # Multi-Platform Upload Guide
 
-Skill Seekers supports automatic upload to **10 LLM platforms** — Claude AI, Google Gemini, OpenAI ChatGPT, MiniMax AI, Kimi, DeepSeek, Qwen, OpenRouter, Together AI, Fireworks AI — and to the **Chroma, Weaviate, and Pinecone** vector databases. The valid `--target` values are derived from the adaptor registry (`skill-seekers upload --help`). Generic Markdown is **export-only** (package it, no upload).
+Use `skill-seekers upload --help` to list targets in the installed version. The operation depends on the target. Claude can host a skill, Gemini accepts files, and OpenAI creates an indexed vector store. Chat providers validate instructions using a model call. Chroma, Weaviate and Pinecone accept database writes. Markdown packages are for local distribution.
+
+## Read a package report
+
+```bash
+skill-seekers package output/react --target requesty --json
+skill-seekers package output/react --target requesty --upload --json
+```
+
+The first command writes a local package. The second sends its instructions to the configured provider for validation and may incur a charge. Setting `REQUESTY_API_KEY` alone does not trigger a call. A successful validation leaves the ZIP on disk.
+
+| Check | Meaning |
+| --- | --- |
+| `ok` | Packaging and all explicitly requested operations succeeded. |
+| `package_path` | Where to find the package, including after a delivery failure. |
+| `upload_result.validated` and `upload_result.model` | A chat provider accepted the instructions for this model. No skill was hosted. |
+| `uploaded` | `true` for a completed upload, `false` for a failed request, `null` when packaging alone or successful chat validation was requested. |
+| `marketplace.success` | Whether a separately requested plugin publication succeeded. The result includes the branch and commit on success. |
+| `errors` | Failures to review before retrying. |
+
+`upload_result` and `marketplace` can be `null`. Check `ok` and the fields for the intended operation. For example, in Python use `(report.get("upload_result") or {}).get("validated")` for chat validation. A provider homepage is never evidence of a hosted skill. If both `--marketplace` and `--upload` are requested, inspect the results before retrying to avoid repeating a successful operation.
 
 ## Quick Platform Selection
 

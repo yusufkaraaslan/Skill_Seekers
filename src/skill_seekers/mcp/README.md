@@ -126,12 +126,14 @@ Scrape docs using configs/react.json
 ```
 
 ### 4. `package_skill`
-Package skill directory into platform-specific format. Automatically uploads if platform API key is set.
+Package a skill locally. Both `package_skill` and `install_skill` require `auto_upload=true` to request delivery or validation after packaging.
 
 **Parameters:**
 - `skill_dir` (required): Path to skill directory (e.g., "output/react/")
 - `target` (optional): Target platform - "claude", "gemini", "openai", "markdown", and more (default: auto-detected from environment)
-- `auto_upload` (optional): Try to upload automatically if API key is available (default: true)
+- `auto_upload` defaults to `false`. Set it to `true` only for an explicit request to the provider.
+- `model` selects the model recorded in the package.
+- `json_output=true` returns the CLI report. Check `upload_result.validated` for a chat validation or `uploaded` for a completed upload.
 
 **Platform-specific outputs:**
 - Claude/OpenAI/Markdown/Kimi/DeepSeek/Qwen: `.zip` file

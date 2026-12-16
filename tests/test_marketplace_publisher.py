@@ -677,3 +677,86 @@ class TestPublishCachedRepo:
             "plugins/test-skill/skills/test-skill/SKILL.md"
         ]
         assert "v2" in blob.data_stream.read().decode()
+
+
+@pytest.mark.parametrize("failed", ["upload", "publish", None])
+def test_cli_package_attempts_both_requested_deliveries(skill_dir, monkeypatch, failed, capsys):
+    from skill_seekers.cli.package_skill import main
+    from skill_seekers.cli.adaptors.claude import ClaudeAdaptor
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "unit-test")
+    upload = MagicMock(
+        return_value={
+            "success": failed != "upload",
+            "message": "upload",
+            "skill_id": "skill-123",
+            "api_key": "must-stay-private",
+            "url": "https://private.example/?token=must-stay-private",
+        }
+    )
+    publish = MagicMock(
+        return_value={
+            "success": failed != "publish",
+            "message": "publish",
+            "commit_sha": "abc",
+            "branch": "main",
+            "plugin_path": "plugins/test",
+        }
+    )
+    monkeypatch.setattr(ClaudeAdaptor, "upload", upload)
+    monkeypatch.setattr(MarketplacePublisher, "publish", publish)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "package",
+            str(skill_dir),
+            "--target",
+            "claude",
+            "--no-open",
+            "--skip-quality-check",
+            "--upload",
+            "--marketplace",
+            "team",
+            "--marketplace-category",
+            "support",
+            "--create-branch",
+            "--json",
+        ],
+    )
+    with pytest.raises(SystemExit) as exited:
+        main()
+    assert exited.value.code == int(failed is not None)
+    captured = capsys.readouterr()
+    output = captured.out
+    assert "must-stay-private" not in output + captured.err
+    report = json.loads(output)
+    assert report["uploaded"] == (failed != "upload")
+    assert report["upload_result"] == (None if failed == "upload" else {"skill_id": "skill-123"})
+    assert report["marketplace"]["success"] == (failed != "publish")
+    upload.assert_called_once()
+    publish.assert_called_once()
+    assert publish.call_args.kwargs["category"] == "support"
+    assert publish.call_args.kwargs["create_branch"]
+    assert upload.call_args.args[0].exists()
+
+
+def test_missing_upload_key_returns_failure_but_retains_package(skill_dir, monkeypatch):
+    from skill_seekers.cli.package_skill import main
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "package",
+            str(skill_dir),
+            "--target",
+            "claude",
+            "--skip-quality-check",
+            "--no-open",
+            "--upload",
+        ],
+    )
+    with pytest.raises(SystemExit) as exited:
+        main()
+    assert exited.value.code == 1
+    assert (skill_dir.parent / "test-skill.zip").exists()

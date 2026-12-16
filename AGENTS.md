@@ -23,7 +23,8 @@ pip install -e ".[dev]"
 # With specific LLM platform support
 pip install -e ".[gemini]"      # Google Gemini
 pip install -e ".[openai]"      # OpenAI ChatGPT
-pip install -e ".[all-llms]"    # All LLM platforms
+pip install -e ".[all-llms]"    # Standard LLM SDKs
+pip install -e ".[litellm]"     # Optional SDK routing with provider-managed credentials
 
 # With all optional dependencies (except video-full)
 pip install -e ".[all]"
@@ -180,7 +181,7 @@ docs/                        # Documentation (guides, integrations, architecture
 
 **Supported source types (17):** documentation (web), github, pdf, local, word, video, epub, jupyter, html, openapi, asciidoc, pptx, confluence, notion, rss, manpage, chat. Each detected automatically by `source_detector.py`.
 
-**Supported platforms (21):** claude, gemini, openai, minimax, opencode, kimi, deepseek, qwen, openrouter, together, fireworks, markdown, langchain, llama-index, haystack, weaviate, chroma, faiss, qdrant, pinecone.
+Use `skill-seekers package --help` for installed targets. Run `skill-seekers package DIR --json` for a local package and machine-readable report. Provider delivery is opt-in for MCP `package_skill` and `install_skill`. With `--target litellm`, model routing uses the SDK's own credentials. A successful chat validation has `upload_result.validated=true` and creates no hosted skill.
 
 ## Web UI (Seeker HUD) — beta
 

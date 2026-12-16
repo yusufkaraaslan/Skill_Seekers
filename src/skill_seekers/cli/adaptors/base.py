@@ -71,6 +71,7 @@ class SkillAdaptor(ABC):
     PLATFORM: str = "unknown"  # e.g., "claude", "gemini", "openai"
     PLATFORM_NAME: str = "Unknown"  # e.g., "Claude AI (Anthropic)"
     DEFAULT_API_ENDPOINT: str | None = None
+    VALIDATION_ONLY = False
 
     def __init__(self, config: dict[str, Any] | None = None):
         """
@@ -175,6 +176,10 @@ class SkillAdaptor(ABC):
         """
         return f"{self.PLATFORM.upper()}_API_KEY"
 
+    def requires_api_key(self) -> bool:
+        """Return whether the caller must supply this platform's own API key."""
+        return bool(self.get_env_var_name())
+
     def supports_enhancement(self) -> bool:
         """
         Whether this platform supports AI-powered SKILL.md enhancement.
@@ -186,12 +191,13 @@ class SkillAdaptor(ABC):
 
     def supports_upload(self) -> bool:
         """
-        Whether this platform's ``upload()`` performs a real upload/push.
+        Whether this platform supports an explicit ``upload()`` operation.
 
         Default is False. Adaptors whose ``upload()`` only returns an
         "unsupported" message (e.g. markdown, or vector-DB adaptors that direct
-        users to a client library) leave this False; only adaptors that actually
-        push to a remote platform override it to True. Used to derive the
+        users to a client library) leave this False; adaptors that push data or validate
+        instructions remotely override it to True. ``VALIDATION_ONLY`` distinguishes
+        chat validation from a persistent upload. Used to derive the
         ``--target`` choices for the upload command from the registry.
 
         Returns:

@@ -34,6 +34,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from skill_seekers.cli.litellm_client import LITELLM_DEFAULT_MODEL, LITELLM_MODEL_ENV
 from skill_seekers.cli.minimax_config import (
     MINIMAX_DEFAULT_MODEL,
     MINIMAX_DEFAULT_PROTOCOL,
@@ -104,6 +105,7 @@ DEFAULT_MODELS = {
     "google": "gemini-2.0-flash",
     "openai": "gpt-4o",
     "minimax": MINIMAX_DEFAULT_MODEL,
+    "litellm": LITELLM_DEFAULT_MODEL,
 }
 
 # Ordered provider registry — THE single home for which API providers exist,
@@ -120,7 +122,8 @@ DEFAULT_MODELS = {
 #   "thinking_modes" + "thinking_env" describe a reasoning knob carried in the
 #   OpenAI-protocol body. "endpoints"/"region_env" describe a region→protocol→URL
 #   map for providers with regional base URLs. All of these are read generically —
-#   _call_api never branches on a provider name.
+#   _call_api never branches on a provider name. "key_optional" marks providers
+#   whose SDK resolves credentials itself, so they never borrow another key.
 WIRE_PROTOCOLS = ("anthropic", "openai", "google")
 API_PROVIDERS: tuple[dict[str, Any], ...] = (
     {
@@ -171,6 +174,16 @@ API_PROVIDERS: tuple[dict[str, Any], ...] = (
         "media_default_model": MINIMAX_IMAGE_MODEL,
         "temperature_in_extra_body": True,
     },
+    {
+        # LiteLLM SDK: routes by model prefix with each provider's own
+        # credentials, so it has no key and is only selected explicitly.
+        "provider": "litellm",
+        "target": "litellm",
+        "env_vars": (),
+        "protocol": "openai",
+        "supports_images": True,
+        "key_optional": True,
+    },
 )
 
 # provider name → its registry entry (single lookup, avoids re-scanning the tuple)
@@ -220,6 +233,12 @@ def _media_type(path: Path, fallback: str) -> str:
     return _FALLBACK_MEDIA_TYPES.get(path.suffix.lower(), fallback)
 
 
+def configured_sdk_provider() -> str | None:
+    """Return an explicitly selected provider that manages its own credentials."""
+    provider = os.environ.get("SKILL_SEEKER_PROVIDER", "").strip().lower()
+    return provider if PROVIDER_META.get(provider, {}).get("key_optional") else None
+
+
 def get_provider_api_keys() -> dict[str, str | None]:
     """Map target name → API key from env, in registry order."""
     return {
@@ -231,7 +250,9 @@ def get_provider_api_keys() -> dict[str, str | None]:
 
 
 def detect_api_target() -> tuple[str, str] | None:
-    """First provider (in registry priority order) with a key set → (target, key)."""
+    """Return the explicit SDK target or the first configured target and its key."""
+    if provider := configured_sdk_provider():
+        return PROVIDER_META[provider]["target"], ""
     for p in API_PROVIDERS:
         for var in p["env_vars"]:
             key = os.environ.get(var)
@@ -272,6 +293,7 @@ PROVIDER_TARGET_MAP = {
     "google": "gemini",
     "openai": "openai",
     "minimax": "minimax",
+    "litellm": "litellm",
 }
 
 
@@ -376,7 +398,7 @@ class AgentClient:
                    Resolved from: arg → env SKILL_SEEKER_AGENT → "claude"
             api_key: API key override. If None, auto-detected from env vars.
             provider: API provider override ("anthropic", "moonshot", "openai",
-                "google", "minimax"). Skips key-prefix detection - required for
+                "google", "minimax", "litellm"). Skips key-prefix detection - required for
                 OpenAI-compatible platforms whose keys don't follow OpenAI's
                 prefix (MiniMax, DeepSeek, Together, ...).
             base_url: Custom API endpoint (anthropic- and openai-SDK providers).
@@ -398,9 +420,15 @@ class AgentClient:
         # Detect API key and provider (explicit provider override wins)
         self.base_url = base_url
         self.model = model
+        if not provider and not api_key:
+            provider = configured_sdk_provider()
         if api_key:
             self.api_key = api_key
             self.provider = provider or self._detect_provider_from_key(api_key)
+        elif PROVIDER_META.get(provider or "", {}).get("key_optional"):
+            # The provider's SDK resolves credentials; never borrow another key.
+            self.api_key = None
+            self.provider = provider
         else:
             self.api_key, detected = self.detect_api_key()
             self.provider = provider or detected
@@ -410,8 +438,9 @@ class AgentClient:
         # Determine mode (keep original for error handling decisions)
         self._requested_mode = mode
         self.mode = mode
+        key_optional = bool(PROVIDER_META.get(self.provider or "", {}).get("key_optional"))
         if mode == "auto":
-            if self.api_key:
+            if self.api_key or key_optional:
                 self.mode = "api"
             else:
                 self.mode = "local"
@@ -423,7 +452,7 @@ class AgentClient:
 
         # Initialize API client if needed
         self.client = None
-        if self.mode == "api" and self.api_key:
+        if self.mode == "api" and (self.api_key or key_optional):
             self.client = self._init_api_client()
 
     @staticmethod
@@ -554,6 +583,10 @@ class AgentClient:
                 from openai import OpenAI
 
                 return OpenAI(api_key=self.api_key, base_url=base_url)
+            elif self.provider == "litellm":
+                from skill_seekers.cli.litellm_client import LiteLLMClient
+
+                return LiteLLMClient(api_key=self.api_key, api_base=self.base_url)
             elif self.provider == "google":
                 import google.generativeai as genai
 
@@ -1211,7 +1244,7 @@ class AgentClient:
 
         Returns:
             (api_key, provider) tuple. Provider is "anthropic", "moonshot", "google",
-            "openai", or "minimax".
+            "openai", or "minimax". SDK-managed targets are selected separately.
             Returns (None, None) if no key found.
         """
         for env_var, provider in API_KEY_MAP.items():
@@ -1240,6 +1273,7 @@ class AgentClient:
             "google": "GOOGLE_MODEL",
             "openai": "OPENAI_MODEL",
             "minimax": "MINIMAX_MODEL",
+            "litellm": LITELLM_MODEL_ENV,
         }
         env_var = provider_env_map.get(provider)
         if env_var:
@@ -1255,8 +1289,10 @@ class AgentClient:
         Auto-detect the default --target platform from available API keys.
 
         Returns platform name: "claude", "kimi", "gemini", "openai", "minimax",
-        or "markdown" (fallback).
+        "litellm", or "markdown" (fallback).
         """
+        if sdk_provider := configured_sdk_provider():
+            return PROVIDER_META[sdk_provider]["target"]
         _, provider = AgentClient.detect_api_key()
         if provider:
             return PROVIDER_TARGET_MAP.get(provider, "markdown")

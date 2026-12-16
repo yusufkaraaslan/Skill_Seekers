@@ -10,6 +10,8 @@ Usage:
 """
 
 import argparse
+from contextlib import redirect_stdout
+import json
 import os
 import shlex
 import sys
@@ -69,6 +71,8 @@ def package_skill(
     chunk_max_tokens=DEFAULT_CHUNK_TOKENS,
     preserve_code_blocks=True,
     chunk_overlap_tokens=DEFAULT_CHUNK_OVERLAP_TOKENS,
+    *,
+    raise_on_error=False,
 ):
     """
     Package a skill directory into platform-specific format
@@ -86,6 +90,7 @@ def package_skill(
         enable_chunking: Enable intelligent chunking for RAG platforms
         chunk_max_tokens: Maximum tokens per chunk (default: 512)
         preserve_code_blocks: Preserve code blocks during chunking
+        raise_on_error: Raise errors for the structured CLI report instead of returning False.
 
     Returns:
         tuple: (success, package_path) where success is bool and package_path is Path or None
@@ -95,10 +100,11 @@ def package_skill(
     # Validate skill directory
     is_valid, error_msg = validate_skill_directory(skill_path)
     if not is_valid:
+        if raise_on_error:
+            raise ValueError(error_msg)
         print(f"❌ Error: {error_msg}")
         return False, None
 
-    # Run quality checks (unless skipped)
     if not skip_quality_check:
         print("\n" + "=" * 60)
         print("QUALITY CHECK")
@@ -123,6 +129,8 @@ def package_skill(
 
         adaptor = get_adaptor(target, {"custom_model": model} if model else None)
     except (ImportError, ValueError) as e:
+        if raise_on_error:
+            raise
         print(f"❌ Error: {e}")
         return False, None
 
@@ -189,6 +197,8 @@ def package_skill(
 
         print(f"   Output: {package_path}")
     except Exception as e:
+        if raise_on_error:
+            raise RuntimeError(f"Error creating package: {e}") from e
         print(f"❌ Error creating package: {e}")
         return False, None
 
@@ -249,11 +259,38 @@ Examples:
     if args is None:
         args = parser.parse_args()
 
+    if getattr(args, "json", False):
+        with redirect_stdout(sys.stderr):
+            try:
+                report = _run_package(args)
+            except Exception as exc:
+                report = {
+                    "ok": False,
+                    "target": args.target,
+                    "package_path": None,
+                    "uploaded": None,
+                    "upload_result": None,
+                    "marketplace": None,
+                    "errors": [str(exc)],
+                }
+        print(json.dumps(report, ensure_ascii=False))
+    else:
+        report = _run_package(args)
+    sys.exit(0 if report["ok"] else 1)
+
+
+def _run_package(args: argparse.Namespace) -> dict:
+    """Package once and report each explicitly requested delivery."""
+    if args.target is None:
+        from skill_seekers.cli.agent_client import AgentClient
+
+        args.target = AgentClient.detect_default_target()
+
     success, package_path = package_skill(
         args.skill_directory,
-        open_folder_after=not args.no_open,
+        open_folder_after=not (args.no_open or getattr(args, "json", False)),
         skip_quality_check=args.skip_quality_check,
-        assume_yes=args.yes,
+        assume_yes=args.yes or getattr(args, "json", False),
         target=args.target,
         model=args.model,
         streaming=args.streaming,
@@ -264,72 +301,78 @@ Examples:
         chunk_max_tokens=args.chunk_tokens,
         preserve_code_blocks=not args.no_preserve_code_blocks,
         chunk_overlap_tokens=args.chunk_overlap_tokens,
+        raise_on_error=getattr(args, "json", False),
     )
 
     if not success:
-        sys.exit(1)
+        return {
+            "ok": False,
+            "target": args.target,
+            "package_path": None,
+            "uploaded": None,
+            "upload_result": None,
+            "marketplace": None,
+            "errors": ["Packaging failed"],
+        }
 
-    # Auto-upload if requested
+    # Upload and marketplace publishing are independent requested deliveries.
+    # Keep the package when either fails, and return a failing CI status.
+    failures = []
+    uploaded = None
+    upload_result = None
+    published = None
     if args.upload:
+        uploaded = False
         try:
             from skill_seekers.cli.adaptors import get_adaptor
 
-            # Get adaptor for target platform
             adaptor = get_adaptor(args.target, {"custom_model": args.model} if args.model else None)
-
-            # Get API key from environment
-            api_key = os.environ.get(adaptor.get_env_var_name(), "").strip()
-
-            if not api_key:
-                # No API key - show helpful message but DON'T fail
-                print("\n" + "=" * 60)
-                print("💡 Automatic Upload")
-                print("=" * 60)
-                print()
-                print(f"To enable automatic upload to {adaptor.PLATFORM_NAME}:")
-                print("  1. Get API key from the platform")
-                print(f"  2. Set: export {adaptor.get_env_var_name()}=...")
-                print("  3. Run package command with --upload flag")
-                print()
-                print(f"Package saved at {package_path}")
-                print("=" * 60)
-                # Exit successfully - packaging worked!
-                sys.exit(0)
-
-            # API key exists - try upload
-            print("\n" + "=" * 60)
-            print(f"📤 Uploading to {adaptor.PLATFORM_NAME}...")
-            print("=" * 60)
-
+            if not adaptor.supports_upload():
+                raise ValueError(f"{adaptor.PLATFORM_NAME} supports local export only")
+            env_name = adaptor.get_env_var_name()
+            api_key = os.environ.get(env_name, "").strip() if env_name else None
+            if adaptor.requires_api_key() and not api_key:
+                raise ValueError(f"{env_name} not set. Export your API key first.")
+            operation = (
+                "Validating instructions with" if adaptor.VALIDATION_ONLY else "Uploading to"
+            )
+            print(f"\n📤 {operation} {adaptor.PLATFORM_NAME}...")
             result = adaptor.upload(package_path, api_key)
-
-            if result["success"]:
-                print(f"\n✅ {result['message']}")
-                if result["url"]:
-                    print(f"   View at: {result['url']}")
-                print("=" * 60)
-                sys.exit(0)
-            else:
-                print(f"\n❌ Upload failed: {result['message']}")
-                print()
-                print(f"Package saved at {package_path}")
-                print("=" * 60)
-                # An explicitly requested upload is part of the command.
-                sys.exit(1)
-
-        except ImportError as e:
-            print(f"\n❌ Error: {e}")
-            print("Install required dependencies for this platform")
-            sys.exit(1)
-        except Exception as e:
-            print(f"\n❌ Upload error: {e}")
-            sys.exit(1)
+            if not result["success"]:
+                raise RuntimeError(result["message"])
+            uploaded = None if result.get("validated") else True
+            # Forward reusable resource identifiers. Avoid exposing raw provider
+            # responses, credentials or connection URLs in workflow outputs.
+            upload_result = {
+                key: result[key]
+                for key in (
+                    "validated",
+                    "skill_id",
+                    "vector_store_id",
+                    "instructions_file_id",
+                    "model",
+                    "collection",
+                    "class_name",
+                    "index",
+                    "namespace",
+                    "count",
+                )
+                if result.get(key) is not None
+            }
+            print(f"\n✅ {result['message']}")
+            if result.get("validated"):
+                print("No hosted skill was created.")
+            if uploaded and result.get("url") and not getattr(args, "json", False):
+                print(f"   View at: {result['url']}")
+        except Exception as exc:
+            failures.append(f"Upload failed: {exc}")
 
     # Publish to marketplace if requested
     marketplace_name = getattr(args, "marketplace", None)
     if marketplace_name:
+        published = {"name": marketplace_name, "success": False}
         try:
-            from skill_seekers.mcp.marketplace_publisher import MarketplacePublisher
+            from skill_seekers.services.marketplace_publisher import MarketplacePublisher
 
             publisher = MarketplacePublisher()
             pub_result = publisher.publish(
@@ -340,17 +383,34 @@ Examples:
                 force=True,
             )
             if pub_result["success"]:
+                published.update(
+                    {
+                        key: pub_result[key]
+                        for key in ("success", "plugin_path", "branch", "commit_sha")
+                    }
+                )
                 print(f"\n✅ {pub_result['message']}")
                 print(f"   Plugin: {pub_result['plugin_path']}")
                 print(f"   Branch: {pub_result['branch']}")
                 print(f"   Commit: {pub_result['commit_sha']}")
             else:
-                print(f"\n⚠️  Marketplace publish failed: {pub_result['message']}")
-        except Exception as e:
-            print(f"\n⚠️  Marketplace publish failed: {e}")
-            print("   Packaging was successful — publish manually later.")
+                failures.append(f"Marketplace publish failed: {pub_result['message']}")
+        except Exception as exc:
+            failures.append(f"Marketplace publish failed: {exc}")
 
-    sys.exit(0)
+    if failures:
+        for message in failures:
+            print(f"❌ {message}", file=sys.stderr)
+        print(f"Package saved at {package_path}")
+    return {
+        "ok": not failures,
+        "target": args.target,
+        "package_path": str(package_path),
+        "uploaded": uploaded,
+        "upload_result": upload_result,
+        "marketplace": published,
+        "errors": failures,
+    }
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ class OpenAICompatibleAdaptor(SkillAdaptor):
     PLATFORM = "unknown"
     PLATFORM_NAME = "Unknown"
     API_PROVIDER = "openai"
+    VALIDATION_ONLY = True
     DEFAULT_API_ENDPOINT = ""
     DEFAULT_MODEL = ""
     ENV_VAR_NAME = ""
@@ -48,6 +49,16 @@ class OpenAICompatibleAdaptor(SkillAdaptor):
         region-aware routing (e.g. MiniMax global vs. China endpoints).
         """
         return self.DEFAULT_API_ENDPOINT
+
+    def _chat_client(self, api_key: str) -> Any:
+        """Client exposing ``chat.completions.create`` for upload validation.
+
+        Defaults to the OpenAI SDK against ``_api_base_url()``; subclasses whose
+        transport is not the OpenAI SDK (e.g. LiteLLM) override this.
+        """
+        from openai import OpenAI
+
+        return OpenAI(api_key=api_key, base_url=self._api_base_url())
 
     def format_skill_md(self, skill_dir: Path, metadata: SkillMetadata) -> str:
         """
@@ -173,6 +184,15 @@ Always prioritize accuracy by consulting the attached documentation files before
         """
         Upload/validate packaged skill via OpenAI-compatible API.
         """
+        # Leave credential discovery to the caller. Never pass instructions to a
+        # remote client with missing credentials, regardless of the SDK version.
+        if self.requires_api_key() and not (api_key or "").strip():
+            return {
+                "success": False,
+                "skill_id": None,
+                "url": None,
+                "message": f"{self.get_env_var_name()} not set. Export your API key first.",
+            }
         package_path = Path(package_path)
         if not package_path.exists():
             return {
@@ -191,7 +211,7 @@ Always prioritize accuracy by consulting the attached documentation files before
             }
 
         try:
-            from openai import OpenAI, APITimeoutError, APIConnectionError
+            from openai import APITimeoutError, APIConnectionError
         except ImportError:
             return {
                 "success": False,
@@ -233,10 +253,7 @@ Always prioritize accuracy by consulting the attached documentation files before
                 if knowledge_dir.exists():
                     knowledge_count = len(list(knowledge_dir.rglob("*.md")))
 
-                client = OpenAI(
-                    api_key=api_key,
-                    base_url=self._api_base_url(),
-                )
+                client = self._chat_client(api_key)
 
                 client.chat.completions.create(
                     model=model,
@@ -255,6 +272,8 @@ Always prioritize accuracy by consulting the attached documentation files before
                     "success": True,
                     "skill_id": None,
                     "url": self.PLATFORM_URL,
+                    "validated": True,
+                    "model": model,
                     "message": f"Skill '{skill_name}' validated with {self.PLATFORM_NAME} {model} ({knowledge_count} knowledge files)",
                 }
 
@@ -290,7 +309,7 @@ Always prioritize accuracy by consulting the attached documentation files before
         return self.ENV_VAR_NAME
 
     def supports_upload(self) -> bool:
-        """OpenAI-compatible platforms support uploading via their API."""
+        """The upload command validates a package with a chat request."""
         return True
 
     def supports_enhancement(self) -> bool:
@@ -303,6 +322,9 @@ Always prioritize accuracy by consulting the attached documentation files before
 
     def enhance(self, skill_dir: Path, api_key: str) -> bool:
         """Enhance SKILL.md via the platform's compatible API."""
+        if self.requires_api_key() and not (api_key or "").strip():
+            print(f"❌ {self.get_env_var_name()} not set. Export your API key first.")
+            return False
         return self._enhance_skill_md_via_client(
             skill_dir,
             api_key,

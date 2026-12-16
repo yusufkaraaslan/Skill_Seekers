@@ -203,16 +203,16 @@ skill-seekers package output/django --target llama-index
 These commands write `django.zip`, `django-langchain.json`, and `django-llama-index.json` under `output/`. The web workspace keeps its packages in per-format folders under `output/_packages/` by default.
 
 <details>
-<summary>All 23 package targets</summary>
+<summary>Package targets by use case</summary>
 
 | Use | Values for `--target` |
 | --- | --- |
-| Agents and model providers | `claude`, `gemini`, `openai`, `minimax`, `opencode`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `together`, `fireworks` |
+| Agents and model providers | `claude`, `gemini`, `openai`, `minimax`, `opencode`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `litellm`, `together`, `fireworks` |
 | Documents and developer tools | `markdown`, `atlas`, `ibm-bob` |
 | Retrieval frameworks | `langchain`, `llama-index`, `haystack` |
 | Vector stores and indexes | `chroma`, `faiss`, `weaviate`, `qdrant`, `pinecone` |
 
-Available targets depend on installed dependencies. For remote uploads, see the [upload guide](docs/guides/UPLOAD_GUIDE.md). OpenAI uploads return a [vector store ID for Responses API file search](docs/integrations/OPENAI_INTEGRATION.md#step-5-ask-a-question-using-the-responses-api).
+Available targets depend on installed dependencies. To use SDK-managed provider credentials, see [LiteLLM setup](docs/features/ENHANCEMENT_MODES.md#litellm). For the difference between chat validation and hosted uploads, see the [upload guide](docs/guides/UPLOAD_GUIDE.md). OpenAI uploads return a [vector store ID for Responses API file search](docs/integrations/OPENAI_INTEGRATION.md#step-5-ask-a-question-using-the-responses-api).
 
 </details>
 

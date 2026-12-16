@@ -245,7 +245,7 @@ class TestInstallSkillPhaseOrchestration:
 
         # Run the workflow
         result = await install_skill_tool(
-            {"config_path": "configs/custom.json", "auto_upload": True}
+            {"config_path": "configs/custom.json", "auto_upload": True, "target": "claude"}
         )
 
         output = result[0].text

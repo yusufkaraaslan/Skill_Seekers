@@ -30,6 +30,7 @@ from pathlib import Path
 from skill_seekers.cli.agent_client import (
     detect_api_target,
     get_default_timeout,
+    configured_sdk_provider,
     get_provider_api_keys,
 )
 
@@ -104,6 +105,9 @@ def _pick_mode(args) -> tuple[str, str | None]:
         return "api", target
     if getattr(args, "agent", None) or getattr(args, "agent_cmd", None):
         return "local", None
+
+    if sdk_provider := configured_sdk_provider():
+        return "api", sdk_provider
 
     # 2. Config default_agent preference (if a matching key is available).
     from skill_seekers.cli.adaptors import get_enhancement_platforms

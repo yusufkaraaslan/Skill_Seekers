@@ -417,6 +417,7 @@ class TestCrossPlatformPackageSizes(unittest.TestCase):
             "qwen",
             "openrouter",
             "requesty",
+            "litellm",
             "together",
             "fireworks",
             "ibm-bob",
