@@ -599,6 +599,7 @@ class TestInstallSkillE2E_RealFiles:
             result = await install_skill_tool(
                 {
                     "config_path": real_test_config,
+                    "target": "markdown",
                     "destination": str(tmp_path / "output"),
                     "auto_upload": False,  # Skip upload even with key
                     "unlimited": False,
@@ -608,22 +609,13 @@ class TestInstallSkillE2E_RealFiles:
 
             output = result[0].text
 
-            # Verify workflow completed
-            assert "WORKFLOW COMPLETE" in output or "✅" in output
-
-            # Verify enhancement was called
-            assert mock_enhance.called
-
-            # Verify workflow succeeded
-            # We know scraping was real because we didn't mock scrape_docs_tool
-            # Just check that workflow completed
-            assert "WORKFLOW COMPLETE" in output or "✅" in output
-
-            # The output directory should exist (created by scraping)
-            _output_dir = tmp_path / "output"
-            # Note: Directory existence is not guaranteed in all cases (mocked package might not create files)
-            # So we mainly verify the workflow logic worked
-            assert "Enhancement complete" in output
+            assert "WORKFLOW COMPLETE" in output, output
+            mock_enhance.assert_called_once()
+            mock_upload.assert_not_called()
+            assert (tmp_path / "output/test-real-e2e/SKILL.md").is_file()
+            package = tmp_path / "output/test-real-e2e-markdown.zip"
+            assert package.is_file()
+            assert str(package) in output
 
 
 if __name__ == "__main__":

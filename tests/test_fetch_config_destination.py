@@ -17,7 +17,7 @@ from skill_seekers.mcp.tools.source_tools import fetch_config_tool
 
 
 def _fetch_tools() -> list[tuple[str, object]]:
-    """Both MCP servers share the vulnerable sink."""
+    """Exercise the same config boundary on both MCP servers."""
     tools: list[tuple[str, object]] = [("inprocess", fetch_config_tool)]
     try:
         from skill_seekers.mcp import server_legacy
@@ -211,15 +211,17 @@ async def test_named_install_preserves_local_config(server, workspace, monkeypat
         return httpx.Response(200, json=data, request=httpx.Request("GET", url))
 
     async def stop_after_download(args):
+        assert Path(args["output_dir"]) == Path("builds/downloaded")
         config = Path(args["config_path"])
         observed.append((config, json.loads(config.read_text(encoding="utf-8"))["name"]))
-        return [TextContent(type="text", text="❌ Stopped before scraping")]
+        return [TextContent(type="text", text="❌ Converter returned non-zero exit code (1)")]
 
     monkeypatch.setattr(httpx.AsyncClient, "get", available)
     monkeypatch.setattr(scrape, "scrape_docs_tool", stop_after_download)
-    await api.install_skill_tool(
+    result = await api.install_skill_tool(
         {"config_name": "example", "destination": "builds", "auto_upload": False}
     )
+    assert "Scraping failed" in result[0].text
     assert json.loads(local.read_text(encoding="utf-8")) == {"name": "local"}
     assert len(observed) == 1
     path, name = observed[0]

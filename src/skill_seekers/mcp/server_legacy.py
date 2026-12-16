@@ -682,6 +682,12 @@ async def estimate_pages_tool(args: dict) -> list[TextContent]:
 
 async def scrape_docs_tool(args: dict) -> list[TextContent]:
     """Scrape documentation - auto-detects unified vs legacy format"""
+    if args.get("output_dir"):
+        # Named installs use the same converter and directory as the current server.
+        from skill_seekers.mcp.tools.scraping_tools import scrape_docs_tool as scrape_into
+
+        return await scrape_into(args)
+
     config_path = args["config_path"]
     unlimited = args.get("unlimited", False)
     enhance_local = args.get("enhance_local", False)
@@ -1619,6 +1625,10 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     )
                 ]
 
+            from skill_seekers.services.path_safety import validate_path_segment
+
+            name = validate_path_segment(workflow_state["skill_name"], label="skill name")
+            workflow_state["skill_dir"] = str(Path(destination) / name)
             # Call scrape_docs_tool (does NOT include enhancement)
             output_lines.append("Scraping documentation (this may take 20-45 minutes)...")
             output_lines.append("")
@@ -1626,6 +1636,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             scrape_result = await scrape_docs_tool(
                 {
                     "config_path": workflow_state["config_path"],
+                    "output_dir": workflow_state["skill_dir"],
                     "unlimited": unlimited,
                     "enhance_local": False,  # Enhancement is separate phase
                     "skip_scrape": False,
@@ -1646,7 +1657,6 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     )
                 ]
 
-            workflow_state["skill_dir"] = f"{destination}/{workflow_state['skill_name']}"
             workflow_state["phases_completed"].append("scrape_docs")
         else:
             output_lines.append("  [DRY RUN] Would scrape documentation")
