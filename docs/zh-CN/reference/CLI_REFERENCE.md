@@ -951,6 +951,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | OpenRouter | ZIP | `--target openrouter` |
 | Requesty | ZIP | `--target requesty` |
 | TeamoRouter | ZIP | `--target teamorouter` |
+| Straitly | ZIP | `--target straitly` |
 | Together AI | ZIP | `--target together` |
 | Fireworks AI | ZIP | `--target fireworks` |
 | LangChain | Documents | `--target langchain` |

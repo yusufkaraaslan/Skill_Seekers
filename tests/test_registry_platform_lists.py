@@ -46,6 +46,7 @@ class TestGetUploadPlatforms(unittest.TestCase):
             "openrouter",
             "requesty",
             "teamorouter",
+            "straitly",
             "litellm",
             "together",
             "fireworks",

@@ -28,6 +28,7 @@ PLATFORMS = [
     "qwen",
     "requesty",
     "teamorouter",
+    "straitly",
     "together",
 ]
 
@@ -87,6 +88,13 @@ PLATFORM_EXPECTED = {
         "model_truthy": True,
         "env_var": "TEAMOROUTER_API_KEY",
         "api_base_contains": "teamorouter",
+    },
+    "straitly": {
+        "name": "Straitly",
+        "endpoint_contains": "straitly",
+        "model_truthy": True,
+        "env_var": "STRAITLY_API_KEY",
+        "api_base_contains": "straitly",
     },
     "together": {
         "name": "Together AI",
