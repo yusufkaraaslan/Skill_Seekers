@@ -45,6 +45,7 @@ class TestGetUploadPlatforms(unittest.TestCase):
             "qwen",
             "openrouter",
             "requesty",
+            "teamorouter",
             "litellm",
             "together",
             "fireworks",

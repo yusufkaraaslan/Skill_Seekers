@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[TeamoRouter](https://teamorouter.com/docs/api-integration)** — Install `skill-seekers[teamorouter]` and pass `--target teamorouter` to package locally. Enhancement and chat validation use `TEAMOROUTER_API_KEY` and default to `deepseek-v4-flash`. Override it with `--model`. Thanks to [@2867297362mjb-sketch](https://github.com/2867297362mjb-sketch) for the adaptor and offline tests in [#498](https://github.com/yusufkaraaslan/Skill_Seekers/pull/498).
 - **LiteLLM** — Install `skill-seekers[litellm]` to use `--target litellm` with provider-qualified models and SDK-managed credentials. Set `SKILL_SEEKER_PROVIDER=litellm` for creation and automated enhancement. Packaging alone runs locally. Thanks to @prodmanpd for the SDK transport and offline coverage (#506). See [LiteLLM setup](docs/features/ENHANCEMENT_MODES.md#litellm).
 
 - **Package reports** — `skill-seekers package DIR --json` and FastMCP `package_skill(json_output=True)` return the package path, provider outcome and marketplace result. Scripts can check `upload_result.validated` and the model for chat validation, `uploaded` for a persistent upload, and `marketplace.success` for plugin publication. See the [upload guide](docs/guides/UPLOAD_GUIDE.md#read-a-package-report).
@@ -34,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The [Actions template](templates/github-actions/update-skills.yml) passes the source to `create --output` and the selected target to `package`. It uses the reported package path and checks that the file exists before creating an update PR. Thanks to [@2867297362mjb-sketch](https://github.com/2867297362mjb-sketch) for adding the TeamoRouter choice in [#498](https://github.com/yusufkaraaslan/Skill_Seekers/pull/498).
 - MCP `enhance_skill(mode="local")` explicitly selects the local agent, including when an API provider is configured. A local request no longer requires an API-capable package target.
 
 - OpenAI-compatible chat providers check for their own credentials before sending instructions. Error messages name the required environment variable. Thanks to @2867297362mjb-sketch, @HashimSyedUBC and @prodmanpd for the provider contributions that led to these shared checks (#498, #500, #506).

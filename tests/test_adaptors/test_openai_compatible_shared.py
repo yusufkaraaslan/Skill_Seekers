@@ -1,7 +1,6 @@
 """Shared parametrized tests for OpenAI-compatible platform adaptors.
 
-Covers all 6 adaptors that previously had stub-only tests:
-deepseek, fireworks, kimi, openrouter, qwen, requesty, together.
+Covers the registered gateways that use the shared transport.
 
 Each adaptor inherits from OpenAICompatibleAdaptor and only overrides
 platform constants (~15 lines each). This shared test validates that
@@ -28,6 +27,7 @@ PLATFORMS = [
     "openrouter",
     "qwen",
     "requesty",
+    "teamorouter",
     "together",
 ]
 
@@ -80,6 +80,13 @@ PLATFORM_EXPECTED = {
         "model_truthy": True,
         "env_var": "REQUESTY_API_KEY",
         "api_base_contains": "requesty",
+    },
+    "teamorouter": {
+        "name": "TeamoRouter",
+        "endpoint_contains": "teamorouter",
+        "model_truthy": True,
+        "env_var": "TEAMOROUTER_API_KEY",
+        "api_base_contains": "teamorouter",
     },
     "together": {
         "name": "Together AI",
@@ -254,6 +261,26 @@ class TestOpenAICompatibleAdaptors:
             tmp.flush()
             result = adaptor.upload(Path(tmp.name), "fake-key")
             assert result["success"] is False
+
+    def test_key_required_before_transport(self, platform, monkeypatch, tmp_path):
+        """A missing provider key must stop CLI and direct calls before any SDK request."""
+        from skill_seekers.cli.upload_skill import upload_skill_api
+
+        adaptor = get_adaptor(platform)
+        env_key = PLATFORM_EXPECTED[platform]["env_var"]
+        monkeypatch.delenv(env_key, raising=False)
+        monkeypatch.setenv("OPENAI_API_KEY", "unrelated-openai-key")
+        source = tmp_path / "private"
+        source.mkdir()
+        (source / "SKILL.md").write_text("# Local instructions", encoding="utf-8")
+        package = adaptor.package(source, tmp_path / "packages")
+
+        with patch("openai.OpenAI") as client:
+            ok, reason = upload_skill_api(package, target=platform)
+            assert not ok and env_key in reason
+            assert not adaptor.upload(package, "  ")["success"]
+            assert not adaptor.enhance(source, "")
+            client.assert_not_called()
 
     def test_validate_api_key(self, platform):
         adaptor = get_adaptor(platform)
