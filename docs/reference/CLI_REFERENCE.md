@@ -985,6 +985,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | Qwen | ZIP | `--target qwen` |
 | OpenRouter | ZIP | `--target openrouter` |
 | Requesty | ZIP | `--target requesty` |
+| TeamoRouter | ZIP | `--target teamorouter` |
 | [LiteLLM](../features/ENHANCEMENT_MODES.md#litellm) | ZIP | `--target litellm` |
 | Together AI | ZIP | `--target together` |
 | Fireworks AI | ZIP | `--target fireworks` |
