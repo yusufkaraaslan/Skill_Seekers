@@ -9,6 +9,19 @@ Used to clean README files and other documentation for skill generation.
 import re
 
 
+# Code spans come first so they win over a tag or comment starting inside them.
+# A tag needs a letter right after "<" (or "</") and a name that ends at
+# whitespace, "/" or ">", so "a < b and c > d" and "<https://example.com>"
+# autolinks are not tags
+_MARKUP_OR_CODE = re.compile(
+    r"(?P<code>```.*?```|`[^`\n]+`)"
+    r"|<!--.*?-->"
+    r"|<![A-Za-z][^<>]*>"
+    r"|</?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)?/?>",
+    re.DOTALL,
+)
+
+
 class MarkdownCleaner:
     """Clean HTML from markdown while preserving structure"""
 
@@ -23,11 +36,9 @@ class MarkdownCleaner:
         Returns:
             Cleaned markdown with HTML tags removed
         """
-        # Remove HTML comments
-        text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
-
-        # Remove HTML tags but keep content
-        text = re.sub(r"<[^>]+>", "", text)
+        # Fenced blocks and inline code are kept verbatim: `Vec<String>`,
+        # `#include <vector>` and `<!-- -->` inside code are source, not markup
+        text = _MARKUP_OR_CODE.sub(lambda m: m.group("code") or "", text)
 
         # Remove empty lines created by HTML removal
         text = re.sub(r"\n\s*\n\s*\n+", "\n\n", text)
