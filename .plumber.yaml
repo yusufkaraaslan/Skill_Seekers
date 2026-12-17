@@ -1,0 +1,10 @@
+# Plumber overlay: everything not listed here keeps Plumber's default settings.
+extends: plumber:default
+version: "2.0"
+
+github:
+  controls:
+    tagMustBeProtected:
+      # Release tags are not covered by a tag ruleset yet, a repository setting
+      # no pull request can change. Delete these two lines once the ruleset exists.
+      enabled: false

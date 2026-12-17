@@ -1,0 +1,45 @@
+name: Plumber
+
+on:
+  push:
+    branches: [ main, development ]
+  pull_request:
+    branches: [ main, development ]
+
+permissions:
+  contents: read
+
+# No min-points input: the action's default gate (100 points) fails the job
+# on any finding, a checkout that keeps its token or a wider job token included.
+
+jobs:
+  plumber-pr:
+    name: Workflow security (Plumber)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # workflow states and one run log, to prove the job token scope
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: getplumber/plumber@v0.7.38
+      with:
+        # Pull request checks keep a read-only token, the results stay in the
+        # job log and the report artifact
+        upload-sarif: false
+
+  plumber-push:
+    name: Workflow security (Plumber, code scanning)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # workflow states and one run log, to prove the job token scope
+      security-events: write  # SARIF upload to code scanning, on pushes to main and development only
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - uses: getplumber/plumber@v0.7.38
