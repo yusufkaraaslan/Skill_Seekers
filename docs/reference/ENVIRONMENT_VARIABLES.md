@@ -200,6 +200,7 @@ Packaging runs locally. The keys below apply to `enhance`, `upload` (chat valida
 | --- | --- | --- |
 | `teamorouter` | `TEAMOROUTER_API_KEY` | `deepseek-v4-flash` |
 | `straitly` | `STRAITLY_API_KEY` | `deepseek/deepseek-v4-1-flash-1017` |
+| `hopscotch` | `HOPSCOTCH_API_KEY` | `z-ai/glm-5.3` |
 
 ### LiteLLM with provider-managed credentials
 
@@ -220,6 +221,7 @@ skill-seekers create <source>
 | Requesty     | `https://router.requesty.ai/v1`       |
 | TeamoRouter  | `https://api.teamorouter.com/v1`      |
 | Straitly     | `https://api.straitly.ai/v1`          |
+| Hopscotch    | `https://api.hopscotchlabs.ai/v1`     |
 | Groq         | `https://api.groq.com/openai/v1`      |
 | Cerebras     | `https://api.cerebras.ai/v1`          |
 | Mistral      | `https://api.mistral.ai/v1`           |

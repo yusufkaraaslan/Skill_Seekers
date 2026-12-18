@@ -6092,6 +6092,9 @@ gcs = [
 gemini = [
     { name = "google-generativeai" },
 ]
+hopscotch = [
+    { name = "openai" },
+]
 jupyter = [
     { name = "nbformat" },
 ]
@@ -6255,6 +6258,7 @@ requires-dist = [
     { name = "openai", marker = "extra == 'all-llms'", specifier = ">=1.76.0" },
     { name = "openai", marker = "extra == 'deepseek'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'fireworks'", specifier = ">=1.0.0" },
+    { name = "openai", marker = "extra == 'hopscotch'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'kimi'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'minimax'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'openai'", specifier = ">=1.76.0" },
@@ -6313,7 +6317,7 @@ requires-dist = [
     { name = "yt-dlp", marker = "extra == 'video'", specifier = ">=2024.12.0" },
     { name = "yt-dlp", marker = "extra == 'video-full'", specifier = ">=2024.12.0" },
 ]
-provides-extras = ["mcp", "gemini", "openai", "minimax", "kimi", "deepseek", "qwen", "openrouter", "requesty", "teamorouter", "straitly", "litellm", "together", "fireworks", "all-llms", "s3", "gcs", "azure", "docx", "epub", "video", "video-full", "chroma", "weaviate", "sentence-transformers", "pinecone", "rag-upload", "all-cloud", "jupyter", "asciidoc", "pptx", "confluence", "notion", "rss", "chat", "browser", "embedding", "ui", "all"]
+provides-extras = ["mcp", "gemini", "openai", "minimax", "kimi", "deepseek", "qwen", "openrouter", "requesty", "teamorouter", "straitly", "hopscotch", "litellm", "together", "fireworks", "all-llms", "s3", "gcs", "azure", "docx", "epub", "video", "video-full", "chroma", "weaviate", "sentence-transformers", "pinecone", "rag-upload", "all-cloud", "jupyter", "asciidoc", "pptx", "confluence", "notion", "rss", "chat", "browser", "embedding", "ui", "all"]
 
 [package.metadata.requires-dev]
 dev = [

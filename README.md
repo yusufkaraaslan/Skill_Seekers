@@ -207,7 +207,7 @@ These commands write `django.zip`, `django-langchain.json`, and `django-llama-in
 
 | Use | Values for `--target` |
 | --- | --- |
-| Agents and model providers | `claude`, `gemini`, `openai`, `minimax`, `opencode`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`, `litellm`, `together`, `fireworks` |
+| Agents and model providers | `claude`, `gemini`, `openai`, `minimax`, `opencode`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`, `hopscotch`, `litellm`, `together`, `fireworks` |
 | Documents and developer tools | `markdown`, `atlas`, `ibm-bob` |
 | Retrieval frameworks | `langchain`, `llama-index`, `haystack` |
 | Vector stores and indexes | `chroma`, `faiss`, `weaviate`, `qdrant`, `pinecone` |
