@@ -76,7 +76,8 @@ jobs:
           for u in units:
               print(f"scanned {path}: {u['unit']} ({u['format']}), {len(u['findings'])} finding(s)", file=sys.stderr)
               for f in u["findings"]:
-                  print(f"  [{f.get('severity')}] {f.get('rule_id')} {f.get('file')}:{f.get('line')} {f.get('title')}", file=sys.stderr)
+                  where = f"{f.get('file')}:{f['line']}" if f.get("line") else f"{f.get('file')}"
+                  print(f"  [{f.get('severity')}] {f.get('rule_id')} {where} {f.get('title')}", file=sys.stderr)
           if not units:
               print(f"::error::nothing was scanned at {path}", file=sys.stderr)
               print(f"| `{path}` | - | - | NOTHING SCANNED |")
