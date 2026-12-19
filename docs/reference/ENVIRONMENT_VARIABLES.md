@@ -192,6 +192,19 @@ with `sk-`), set `SKILL_SEEKER_PROVIDER` to `anthropic`, `google`, `openai`,
 export SKILL_SEEKER_PROVIDER=moonshot
 ```
 
+### Explicit gateway targets
+
+Packaging runs locally. The keys below apply to `enhance`, `upload` (chat validation) and `package --upload`. Setting a gateway key alone leaves automatic selection unchanged.
+
+| Target | Key for provider requests | Default model |
+| --- | --- | --- |
+| `teamorouter` | `TEAMOROUTER_API_KEY` | `deepseek-v4-flash` |
+| `straitly` | `STRAITLY_API_KEY` | `deepseek/deepseek-v4-1-flash-1017` |
+
+### LiteLLM with provider-managed credentials
+
+Set `SKILL_SEEKER_PROVIDER=litellm` and choose a provider-qualified model using `LITELLM_MODEL`. The explicit provider takes precedence over automatic key detection. The global `SKILL_SEEKER_MODEL` override has priority over `LITELLM_MODEL`. See [LiteLLM setup](../features/ENHANCEMENT_MODES.md#litellm).
+
 ### Any OpenAI-compatible provider (OpenRouter, Groq, Cerebras, Mistral, NVIDIA NIM)
 
 ```bash
@@ -205,6 +218,8 @@ skill-seekers create <source>
 |--------------|---------------------------------------|
 | OpenRouter   | `https://openrouter.ai/api/v1`        |
 | Requesty     | `https://router.requesty.ai/v1`       |
+| TeamoRouter  | `https://api.teamorouter.com/v1`      |
+| Straitly     | `https://api.straitly.ai/v1`          |
 | Groq         | `https://api.groq.com/openai/v1`      |
 | Cerebras     | `https://api.cerebras.ai/v1`          |
 | Mistral      | `https://api.mistral.ai/v1`           |

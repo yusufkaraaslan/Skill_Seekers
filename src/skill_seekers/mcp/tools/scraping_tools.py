@@ -134,7 +134,7 @@ async def scrape_docs_tool(args: dict) -> list[TextContent]:
     merge_mode = args.get("merge_mode")
 
     # Load config to detect format
-    with open(config_path) as f:
+    with open(config_path, encoding="utf-8") as f:
         config = json.load(f)
 
     # Detect if unified format (has 'sources' array)
@@ -185,14 +185,14 @@ async def scrape_docs_tool(args: dict) -> list[TextContent]:
             # __init__ skips directory creation.
             # skip_scrape is honored by UnifiedScraper.run(), which reloads
             # cached per-source data from .skillseeker-cache before building.
-            converter = get_converter(
-                "config",
-                {"config_path": config_to_use, "merge_mode": merge_mode, "dry_run": dry_run},
-            )
+            options = {"config_path": config_to_use, "merge_mode": merge_mode, "dry_run": dry_run}
+            if args.get("output_dir"):
+                options["output_dir"] = args["output_dir"]
+            converter = get_converter("config", options)
             converter.skip_scrape = skip_scrape
         else:
             # For legacy format, detect type from config keys
-            with open(config_to_use) as f:
+            with open(config_to_use, encoding="utf-8") as f:
                 config_to_pass = json.load(f)
 
             # Detect source type from config content
@@ -211,6 +211,8 @@ async def scrape_docs_tool(args: dict) -> list[TextContent]:
             # resolve it (and skip directory creation) in __init__; setting the
             # attribute afterwards would be too late for the mkdir guard.
             config_to_pass["dry_run"] = dry_run
+            if args.get("output_dir"):
+                config_to_pass["output_dir"] = args["output_dir"]
             converter = get_converter(source_type, config_to_pass)
             converter.skip_scrape = skip_scrape
 

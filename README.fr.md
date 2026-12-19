@@ -12,11 +12,11 @@
 >
 > N'hésitez pas à contribuer à l'amélioration de la traduction via [GitHub Issue #260](https://github.com/yusufkaraaslan/Skill_Seekers/issues/260) ! Vos retours nous sont précieux.
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
+[![Version](https://img.shields.io/github/v/release/yusufkaraaslan/Skill_Seekers)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
@@ -25,7 +25,7 @@
 
 <a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-**🧠 La couche de données des systèmes d'IA.** Skill Seekers transforme les sites de documentation, les dépôts GitHub, les PDF, les vidéos, les notebooks, les wikis et bien plus encore — **18 types de sources** — en ressources de connaissances structurées, prêtes à alimenter les AI Skills (Claude, Gemini, OpenAI), les pipelines RAG (LangChain, LlamaIndex, Pinecone) et les assistants de code IA (Cursor, Windsurf, Cline). Préparez une seule fois, exportez vers **22 cibles**.
+**🧠 La couche de données des systèmes d'IA.** Skill Seekers transforme les sites de documentation, les dépôts GitHub, les PDF, les vidéos, les notebooks, les wikis et bien plus encore — **18 types de sources** — en ressources de connaissances structurées, prêtes à alimenter les AI Skills (Claude, Gemini, OpenAI), les pipelines RAG (LangChain, LlamaIndex, Pinecone) et les assistants de code IA (Cursor, Windsurf, Cline). Préparez une seule fois, exportez vers **23 cibles**.
 
 ## 💛 Sponsors
 
@@ -37,6 +37,19 @@
 
 ---
 
+## Espace de développement local (bêta)
+
+Lancez `skill-seekers ui` dans le dossier du projet. Dans la nouvelle interface, saisissez une URL ou un chemin local pour vérifier les étapes de création, suivre les tâches et modifier `SKILL.md`.
+
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+[http://127.0.0.1:8770](http://127.0.0.1:8770) · [Lancer la nouvelle interface à partir du code source](docs/guides/WEB_UI.md#launch-the-workspace) · [Historique des versions](CHANGELOG.md)
+
+[![Espace de développement local (bêta)](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
 ## 🚀 Démarrage rapide
 
 ```bash
@@ -44,13 +57,13 @@
 pip install skill-seekers
 
 # 2. Créer une skill à partir de n'importe quelle source
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. L'empaqueter pour votre plateforme d'IA
 skill-seekers package output/django --target claude
 ```
 
-Vous disposez maintenant de `output/django-claude.zip`, prêt à l'emploi.
+Vous disposez maintenant de `output/django.zip`, prêt à l'emploi.
 
 ```bash
 # Choisir un autre agent IA pour l'amélioration (par défaut : claude)
@@ -104,9 +117,9 @@ Consultez le [Guide de scraping](docs/user-guide/02-scraping.md) pour tous les t
 
 ```bash
 pip install skill-seekers              # Cœur : scraping, GitHub, PDF, packaging
-pip install skill-seekers[all-llms]    # + toutes les plateformes LLM
-pip install skill-seekers[mcp]         # + serveur MCP
-pip install skill-seekers[all]         # Tout
+pip install "skill-seekers[all-llms]"    # + toutes les plateformes LLM
+pip install "skill-seekers[mcp]"         # + serveur MCP
+pip install "skill-seekers[all]"         # Tout
 ```
 
 **Vous ne savez pas ce qu'il vous faut ?** Lancez l'assistant : `skill-seekers-setup`
@@ -170,7 +183,7 @@ pip install skill-seekers[all]         # Tout
 | **Bases de données vectorielles** | Données préformatées prêtes pour l'upsert | Pinecone, Chroma, Weaviate, FAISS, Qdrant |
 | **Assistants de code IA** | Fichiers de contexte que l'IA de votre IDE lit automatiquement | Cursor, Windsurf, Cline, Continue.dev |
 
-### Cibles d'export (22)
+### Cibles d'export (23)
 
 ```bash
 skill-seekers package output/react --target claude      # → Skill Claude (ZIP + YAML)
@@ -179,7 +192,7 @@ skill-seekers package output/react --target llama-index # → TextNodes LlamaInd
 skill-seekers package output/react --target ibm-bob     # → Répertoire de skill IBM Bob
 ```
 
-**Plateformes LLM (13) :** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `together` · `fireworks` · `markdown`
+**Plateformes LLM (16) :** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG et vectoriel (8) :** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **Autres (2) :** `atlas` · `ibm-bob`
 
@@ -187,11 +200,9 @@ Consultez la [Matrice des fonctionnalités](docs/reference/FEATURE_MATRIX.md) po
 
 ### Pourquoi c'est important
 
-- ⚡ **99 % plus rapide** — des jours de préparation manuelle des données → 15–45 minutes
-- 🎯 **Une vraie qualité de skill** — des fichiers `SKILL.md` de plus de 500 lignes avec exemples, patterns et guides
 - 📊 **Chunks prêts pour le RAG** — un découpage intelligent qui préserve les blocs de code et le contexte
 - 🔄 **Multi-source** — combinez docs + GitHub + PDF + vidéos en une seule ressource de connaissances
-- 🌐 **Une préparation, toutes les cibles** — exportez vers 22 cibles sans refaire le scraping
+- 🌐 **Une préparation, toutes les cibles** — exportez vers 23 cibles sans refaire le scraping
 - ✅ **Éprouvé sur le terrain** — 3 900+ tests, 68 presets de workflow, prêt pour la production
 
 ---
@@ -263,7 +274,7 @@ Skill Seekers fournit un serveur MCP pour Claude Code, Cursor, Windsurf, VS Code
 python -m skill_seekers.mcp.server_fastmcp
 
 # mode HTTP (Cursor, Windsurf, IntelliJ)
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
+python -m skill_seekers.mcp.server_fastmcp --http --port 8765
 ```
 
 Il vous suffit ensuite de demander à votre assistant : *« Empaquette et téléverse la skill React. »*
@@ -274,17 +285,18 @@ Il vous suffit ensuite de demander à votre assistant : *« Empaquette et télé
 
 ## 🤖 Installation dans les agents IA
 
-Les skills s'installent automatiquement dans **19 agents de code IA** :
+Choisissez l’agent avec `--agent` et vérifiez la destination avec `--dry-run` avant l’installation.
 
 ```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # tous les agents détectés
-skill-seekers install-agent output/react/ --agent cursor --dry-run
+skill-seekers install-agent output/django --agent codex --dry-run
+skill-seekers install-agent output/django --agent codex
+skill-seekers install-agent output/django --agent cursor
 ```
 
 | Agent | Chemin | Portée |
 |-------|------|-------|
 | Claude Code | `~/.claude/skills/` | Global |
+| Codex | `.agents/skills/` | Projet |
 | Cursor | `.cursor/skills/` | Projet |
 | VS Code / Copilot | `.github/skills/` | Projet |
 | Amp | `~/.amp/skills/` | Global |
@@ -346,7 +358,7 @@ graph LR
 |--------|---------|
 | **CLICore** | Répartiteur de commandes façon Git, détection automatique de la source |
 | **Scrapers** | 18 extracteurs de types de sources sur une couche de build partagée |
-| **Adaptors** | 22 formats de plateformes de sortie derrière une seule ABC `SkillAdaptor` |
+| **Adaptors** | 23 formats de plateformes de sortie derrière une seule ABC `SkillAdaptor` |
 | **Analysis** | Pipeline de base de code C3.x, 10 détecteurs de patterns GoF |
 | **Enhancement** | Amélioration par l'IA via un transport `AgentClient` unique |
 | **Packaging** | Empaqueter, téléverser et installer les skills |
@@ -354,19 +366,6 @@ graph LR
 | **Sync** | Détection des changements de documentation et notification |
 
 → [Architecture UML](docs/UML_ARCHITECTURE.md) · [Référence API](docs/reference/API_REFERENCE.md) · [Architecture des skills](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 Nouveautés de la v3.9.0
-
-- **Parser HTML de repli pour le balisage cassé** (#96) — les pages gravement malformées ne produisent plus un scraping vide ; les pages bien formées restent identiques à l'octet près.
-- **Nouvelles tentatives sur les échecs transitoires** — le scraper de documentation (#97) et le `fetch_config` MCP (#92) réessaient désormais les coupures de connexion et les erreurs 5xx avec backoff ; les 4xx échouent toujours immédiatement.
-- **Repli de transcription Whisper** (#420) — les vidéos locales sans sous-titres obtiennent enfin une vraie transcription.
-- **OCR d'images MiniMax + fournisseurs multimodaux pilotés par le registre** (#423) — les fournisseurs déclarent leur protocole réseau et leur capacité de traitement d'images ; les clés émises en Chine fonctionnent avec le bon endpoint.
-- **Valeurs par défaut économes en tokens pour les issues GitHub** (#169) — les skills GitHub n'embarquent plus par défaut l'historique complet des issues fermées.
-- **CORS piloté par l'environnement sur les trois serveurs** (#422, #424) — fini les origines en wildcard avec des identifiants.
-
-Historique complet : **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 

@@ -56,7 +56,7 @@ class TestOpenCodeSkillSplitter(unittest.TestCase):
 
     def test_extract_sections_strips_frontmatter(self):
         with tempfile.TemporaryDirectory() as tmp:
-            content = "---\nname: test\n---\n\n## Section A\n\nContent A"
+            content = "---\nname: test\ndescription: left---right\n---\n\n## Section A\n\nContent A"
             skill_dir = self._create_skill(tmp, content=content)
             splitter = OpenCodeSkillSplitter(skill_dir)
             sections = splitter._extract_sections(content)
@@ -161,7 +161,7 @@ class TestOpenCodeSkillConverter(unittest.TestCase):
             skill_dir = Path(tmp) / "my-skill"
             skill_dir.mkdir()
             (skill_dir / "SKILL.md").write_text(
-                "---\nname: my-skill\ndescription: Test skill\nversion: 2.0.0\n---\n\n# Content\n\nHello"
+                "---\nname: my-skill\ndescription: Test---skill\nversion: 2.0.0\n---\n\n# Content\n\nHello"
             )
             refs = skill_dir / "references"
             refs.mkdir()
@@ -170,11 +170,24 @@ class TestOpenCodeSkillConverter(unittest.TestCase):
             data = OpenCodeSkillConverter.import_opencode_skill(skill_dir)
 
             self.assertEqual(data["name"], "my-skill")
-            self.assertEqual(data["description"], "Test skill")
+            self.assertEqual(data["description"], "Test---skill")
             self.assertEqual(data["version"], "2.0.0")
-            self.assertIn("# Content", data["content"])
+            self.assertEqual(data["content"], "# Content\n\nHello")
             self.assertIn("guide.md", data["references"])
             self.assertEqual(data["source_format"], "opencode")
+
+    def test_import_uses_yaml_description(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "SKILL.md").write_text(
+                "---\nname: 'demo'\ndescription: |-\n  Left\n  ---\n  Right\nversion: 2.1\n---\n\n# Usage\n",
+                encoding="utf-8",
+            )
+            result = OpenCodeSkillConverter.import_opencode_skill(source)
+            self.assertEqual(result["description"], "Left\n---\nRight")
+            self.assertEqual(result["name"], "demo")
+            self.assertEqual(result["version"], "2.1")
+            self.assertEqual(result["content"], "# Usage")
 
     def test_import_opencode_skill_no_frontmatter(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -265,6 +278,26 @@ class TestGitHubActionsTemplate(unittest.TestCase):
         self.assertIn("skill-seekers", content)
         self.assertIn("schedule:", content)
         self.assertIn("workflow_dispatch:", content)
+
+    def test_template_routes_the_target_to_packaging(self):
+        """Creation selects the source. Packaging takes the provider choice."""
+        import yaml
+
+        template = Path(__file__).parents[1] / "templates/github-actions/update-skills.yml"
+        config = yaml.load(template.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        options = config["on"]["workflow_dispatch"]["inputs"]["target"]["options"]
+        self.assertIn("teamorouter", options)
+        self.assertIn("straitly", options)
+        self.assertIn("litellm", options)
+        steps = config["jobs"]["update-skills"]["steps"]
+        script = next(step["run"] for step in steps if step.get("id") == "build")
+        create = next(line for line in script.splitlines() if "skill-seekers create " in line)
+        self.assertIn('--output "$skill"', create)
+        self.assertNotIn("--output-dir", create)
+        self.assertNotIn("--target", create)
+        self.assertIn('skill-seekers package "$skill" --target "$TARGET"', script)
+        self.assertIn(".package_path", script)
+        self.assertNotIn("--upload", script)
 
     def test_template_lists_all_targets(self):
         template = (

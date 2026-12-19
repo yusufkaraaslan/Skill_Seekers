@@ -843,20 +843,24 @@ async def scrape_generic(
 
 
 @safe_tool_decorator(
-    description="Package skill directory into platform-specific format (ZIP for Claude/OpenAI/Markdown, tar.gz for Gemini). Supports all platforms: claude, gemini, openai, markdown. Automatically uploads if platform API key is set."
+    description="Package a skill locally. Set auto_upload=true to request delivery or chat validation. Set json_output=true for the path, model and outcome."
 )
 async def package_skill(
     skill_dir: str,
     target: str = "auto",
-    auto_upload: bool = True,
+    auto_upload: bool = False,
+    json_output: bool = False,
+    model: str | None = None,
 ) -> str:
     """
     Package skill directory for target LLM platform.
 
     Args:
         skill_dir: Path to skill directory to package (e.g., output/react/)
-        target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai, markdown
-        auto_upload: Auto-upload after packaging if API key is available (default: true). Requires platform-specific API key: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY.
+        target: Registered target or 'auto'. Choose gateways explicitly.
+        auto_upload: Explicitly request upload or validation (default false).
+        json_output: Return the CLI package report as JSON.
+        model: Optional provider model to store in the package.
 
     Returns:
         Packaging results with file path and platform info.
@@ -869,6 +873,8 @@ async def package_skill(
         "skill_dir": skill_dir,
         "target": target,
         "auto_upload": auto_upload,
+        "json_output": json_output,
+        "model": model,
     }
     result = await package_skill_impl(args)
     if isinstance(result, list) and result:
@@ -877,7 +883,7 @@ async def package_skill(
 
 
 @safe_tool_decorator(
-    description="Upload skill package to target LLM platform API. Requires platform-specific API key. Supports: claude (Anthropic Skills API), gemini (Google Files API), openai (Responses API file search). Does NOT support markdown."
+    description="Upload a package or validate its instructions. Targets such as teamorouter, straitly and litellm use chat validation without creating a hosted skill."
 )
 async def upload_skill(
     skill_zip: str,
@@ -889,11 +895,11 @@ async def upload_skill(
 
     Args:
         skill_zip: Path to skill package (.zip or .tar.gz, e.g., output/react.zip)
-        target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai
-        api_key: Optional API key (uses env var if not provided: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY)
+        target: Registered target or 'auto'. Choose gateways explicitly.
+        api_key: Optional provider key. Prefer credentials configured on the server.
 
     Returns:
-        Upload results with skill ID and platform URL.
+        Delivery status or the outcome of chat validation.
     """
     if target == "auto":
         from skill_seekers.cli.agent_client import AgentClient
@@ -913,22 +919,24 @@ async def upload_skill(
 
 
 @safe_tool_decorator(
-    description="Enhance SKILL.md with AI using target platform's model. Local mode uses AI coding agent (no API key). API mode uses platform API (requires key). Transforms basic templates into comprehensive 500+ line guides with examples."
+    description="Enhance SKILL.md with a local coding agent by default. For a provider request, set mode=api and select a target such as teamorouter, straitly or litellm. An optional model overrides the gateway default."
 )
 async def enhance_skill(
     skill_dir: str,
     target: str = "auto",
     mode: str = "local",
     api_key: str | None = None,
+    model: str | None = None,
 ) -> str:
     """
     Enhance SKILL.md with AI.
 
     Args:
         skill_dir: Path to skill directory containing SKILL.md (e.g., output/react/)
-        target: Target platform (default: 'auto'). Options: auto, claude, gemini, openai
+        target: Registered target or 'auto'. Choose gateways explicitly.
         mode: Enhancement mode (default: 'local'). Options: local (AI coding agent, no API), api (uses platform API)
-        api_key: Optional API key for 'api' mode (uses env var if not provided: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY)
+        api_key: Optional provider key. Prefer credentials configured on the server.
+        model: Optional model override for API enhancement on supported targets.
 
     Returns:
         Enhancement results with backup location.
@@ -944,6 +952,8 @@ async def enhance_skill(
     }
     if api_key:
         args["api_key"] = api_key
+    if model:
+        args["model"] = model
 
     result = await enhance_skill_impl(args)
     if isinstance(result, list) and result:
@@ -952,13 +962,13 @@ async def enhance_skill(
 
 
 @safe_tool_decorator(
-    description="Complete one-command workflow: fetch config → scrape docs → AI enhance (MANDATORY) → package → upload. Enhancement required for quality (3/10→9/10). Takes 20-45 min depending on config size. Supports multiple LLM platforms: auto (detects from environment), claude, gemini, openai, markdown. Auto-uploads if platform API key is set."
+    description="Build, enhance and package a skill. Provider uploads and chat validation require auto_upload=true."
 )
 async def install_skill(
     config_name: str | None = None,
     config_path: str | None = None,
     destination: str = "output",
-    auto_upload: bool = True,
+    auto_upload: bool = False,
     unlimited: bool = False,
     dry_run: bool = False,
     target: str = "auto",
@@ -970,10 +980,10 @@ async def install_skill(
         config_name: Config name from API (e.g., 'react', 'django'). Mutually exclusive with config_path. Tool will fetch this config from the official API before scraping.
         config_path: Path to existing config JSON file (e.g., 'configs/custom.json'). Mutually exclusive with config_name. Use this if you already have a config file.
         destination: Output directory for skill files (default: 'output')
-        auto_upload: Auto-upload after packaging (requires platform API key). Default: true. Set to false to skip upload.
+        auto_upload: Explicitly request upload or validation (default false).
         unlimited: Remove page limits during scraping (default: false). WARNING: Can take hours for large sites.
         dry_run: Preview workflow without executing (default: false). Shows all phases that would run.
-        target: Target LLM platform (default: 'auto'). Options: auto, claude, gemini, openai, markdown. Requires corresponding API key: ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY.
+        target: Registered target or 'auto'. Choose gateways explicitly.
 
     Returns:
         Workflow results with all phase statuses.
@@ -1093,7 +1103,7 @@ async def fetch_config(
 
     Args:
         config_name: Name of the config to download (e.g., 'react', 'django', 'godot'). Required for git modes. Omit to list all available configs in API mode.
-        destination: Directory to save the config file (default: 'configs/')
+        destination: Directory inside configs/ to save the config file (default: 'configs/'). Paths that resolve outside configs/ are rejected.
         list_available: List all available configs from the API (only works in API mode, default: false)
         category: Filter configs by category when listing in API mode (e.g., 'web-frameworks', 'game-engines', 'devops')
         git_url: Git repository URL containing configs. If provided, fetches from git instead of API. Supports HTTPS and SSH URLs. Example: 'https://github.com/myorg/configs.git'

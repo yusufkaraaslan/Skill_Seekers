@@ -12,11 +12,11 @@
 >
 > 翻訳の改善にご協力いただける方は、[GitHub Issue #260](https://github.com/yusufkaraaslan/Skill_Seekers/issues/260) からフィードバックをお寄せください。
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
+[![Version](https://img.shields.io/github/v/release/yusufkaraaslan/Skill_Seekers)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
@@ -25,7 +25,7 @@
 
 <a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-**🧠 AI システムのためのデータレイヤー。** Skill Seekers は、ドキュメントサイト、GitHub リポジトリ、PDF、動画、ノートブック、Wiki など **18 種類のソース** を構造化されたナレッジアセットへと変換し、AI スキル（Claude、Gemini、OpenAI）、RAG パイプライン（LangChain、LlamaIndex、Pinecone）、AI コーディングアシスタント（Cursor、Windsurf、Cline）をすぐに動かせる状態にします。一度準備すれば、**22 のターゲット** へエクスポートできます。
+**🧠 AI システムのためのデータレイヤー。** Skill Seekers は、ドキュメントサイト、GitHub リポジトリ、PDF、動画、ノートブック、Wiki など **18 種類のソース** を構造化されたナレッジアセットへと変換し、AI スキル（Claude、Gemini、OpenAI）、RAG パイプライン（LangChain、LlamaIndex、Pinecone）、AI コーディングアシスタント（Cursor、Windsurf、Cline）をすぐに動かせる状態にします。一度準備すれば、**23 のターゲット** へエクスポートできます。
 
 ## 💛 スポンサー
 
@@ -37,6 +37,19 @@
 
 ---
 
+## ローカル開発ワークスペース（ベータ版）
+
+プロジェクトのフォルダーで `skill-seekers ui` を実行します。新しい画面では、URL やローカルパスを入力してビルドの内容を事前に確認し、ジョブの進捗を追いながら `SKILL.md` を編集できます。
+
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+[http://127.0.0.1:8770](http://127.0.0.1:8770) · [ソースコードから新しい画面を起動する](docs/guides/WEB_UI.md#launch-the-workspace) · [変更履歴](CHANGELOG.md)
+
+[![ローカル開発ワークスペース（ベータ版）](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
 ## 🚀 クイックスタート
 
 ```bash
@@ -44,13 +57,13 @@
 pip install skill-seekers
 
 # 2. 任意のソースからスキルを作成
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. 利用する AI プラットフォーム向けにパッケージ化
 skill-seekers package output/django --target claude
 ```
 
-これで `output/django-claude.zip` が生成され、すぐに利用できます。
+これで `output/django.zip` が生成され、すぐに利用できます。
 
 ```bash
 # エンハンスに使う AI エージェントを変更（デフォルト: claude）
@@ -104,9 +117,9 @@ skill-seekers create --chat-export-path ./slack-export --name team-chat  # Slack
 
 ```bash
 pip install skill-seekers              # コア: スクレイピング、GitHub、PDF、パッケージング
-pip install skill-seekers[all-llms]    # + すべての LLM プラットフォーム
-pip install skill-seekers[mcp]         # + MCP サーバー
-pip install skill-seekers[all]         # すべて
+pip install "skill-seekers[all-llms]"    # + すべての LLM プラットフォーム
+pip install "skill-seekers[mcp]"         # + MCP サーバー
+pip install "skill-seekers[all]"         # すべて
 ```
 
 **何が必要か分からない場合は？** ウィザードを実行してください: `skill-seekers-setup`
@@ -170,7 +183,7 @@ pip install skill-seekers[all]         # すべて
 | **ベクトルデータベース** | upsert にそのまま使える整形済みデータ | Pinecone、Chroma、Weaviate、FAISS、Qdrant |
 | **AI コーディングアシスタント** | IDE の AI が自動で読み込むコンテキストファイル | Cursor、Windsurf、Cline、Continue.dev |
 
-### エクスポートターゲット（22）
+### エクスポートターゲット（23）
 
 ```bash
 skill-seekers package output/react --target claude      # → Claude スキル（ZIP + YAML）
@@ -179,7 +192,7 @@ skill-seekers package output/react --target llama-index # → LlamaIndex TextNod
 skill-seekers package output/react --target ibm-bob     # → IBM Bob スキルディレクトリ
 ```
 
-**LLM プラットフォーム（13）:** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `together` · `fireworks` · `markdown`
+**LLM プラットフォーム（16）:** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG・ベクトル（8）:** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **その他（2）:** `atlas` · `ibm-bob`
 
@@ -187,11 +200,9 @@ skill-seekers package output/react --target ibm-bob     # → IBM Bob スキル�
 
 ### 導入するメリット
 
-- ⚡ **99% の高速化** — 何日もかかる手作業のデータ準備が 15〜45 分に
-- 🎯 **実用レベルのスキル品質** — 例・パターン・ガイドを備えた 500 行超の `SKILL.md`
 - 📊 **RAG にすぐ使えるチャンク** — スマートなチャンク分割がコードブロックと文脈を保持
 - 🔄 **マルチソース** — ドキュメント + GitHub + PDF + 動画を 1 つのナレッジアセットに統合
-- 🌐 **一度の準備であらゆるターゲットへ** — 再スクレイピングなしで 22 ターゲットにエクスポート
+- 🌐 **一度の準備であらゆるターゲットへ** — 再スクレイピングなしで 23 ターゲットにエクスポート
 - ✅ **実戦で検証済み** — 3,900 以上のテスト、68 のワークフロープリセット、プロダクション対応
 
 ---
@@ -263,7 +274,7 @@ Skill Seekers は、Claude Code、Cursor、Windsurf、VS Code + Cline、IntelliJ
 python -m skill_seekers.mcp.server_fastmcp
 
 # HTTP モード（Cursor、Windsurf、IntelliJ）
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
+python -m skill_seekers.mcp.server_fastmcp --http --port 8765
 ```
 
 あとはアシスタントにこう頼むだけです: *「React のスキルをパッケージ化してアップロードして。」*
@@ -274,17 +285,18 @@ python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
 
 ## 🤖 AI エージェントへのインストール
 
-スキルは **19 種類の AI コーディングエージェント** へ自動的にインストールされます。
+`--agent` で対象を選び、インストール前に `--dry-run` でコピー先を確認できます。
 
 ```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # 検出されたすべてのエージェント
-skill-seekers install-agent output/react/ --agent cursor --dry-run
+skill-seekers install-agent output/django --agent codex --dry-run
+skill-seekers install-agent output/django --agent codex
+skill-seekers install-agent output/django --agent cursor
 ```
 
 | エージェント | パス | スコープ |
 |-------|------|-------|
 | Claude Code | `~/.claude/skills/` | グローバル |
+| Codex | `.agents/skills/` | プロジェクト |
 | Cursor | `.cursor/skills/` | プロジェクト |
 | VS Code / Copilot | `.github/skills/` | プロジェクト |
 | Amp | `~/.amp/skills/` | グローバル |
@@ -346,7 +358,7 @@ graph LR
 |--------|---------|
 | **CLICore** | Git スタイルのコマンドディスパッチャ、ソースの自動検出 |
 | **Scrapers** | 共通のビルド層に載る 18 種類のソースタイプ抽出器 |
-| **Adaptors** | 単一の `SkillAdaptor` ABC の背後にある 22 種類の出力フォーマット |
+| **Adaptors** | 単一の `SkillAdaptor` ABC の背後にある 23 種類の出力フォーマット |
 | **Analysis** | C3.x コードベースパイプライン、10 種類の GoF パターン検出器 |
 | **Enhancement** | 単一の `AgentClient` トランスポート経由の AI 改善 |
 | **Packaging** | スキルのパッケージ化・アップロード・インストール |
@@ -354,19 +366,6 @@ graph LR
 | **Sync** | ドキュメント変更の検出と通知 |
 
 → [UML アーキテクチャ](docs/UML_ARCHITECTURE.md) · [API リファレンス](docs/reference/API_REFERENCE.md) · [スキルアーキテクチャ](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 v3.9.0 の新機能
-
-- **壊れたマークアップ向けの HTML パーサーフォールバック**（#96） — 極端に崩れたページでもスクレイピング結果が空になりません。正常なページの出力はバイト単位で従来どおりです。
-- **一時的な失敗のリトライ** — ドキュメントスクレイパー（#97）と MCP の `fetch_config`（#92）が、接続の瞬断や 5xx をバックオフ付きで再試行するようになりました。4xx は従来どおり即座に失敗します。
-- **Whisper による文字起こしのフォールバック**（#420） — 字幕のないローカル動画でも、ようやく実用的な文字起こしが得られます。
-- **MiniMax の画像 OCR とレジストリ駆動のマルチモーダルプロバイダ**（#423） — 各プロバイダがワイヤプロトコルと画像対応能力を宣言するようになり、中国発行のキーでも正しいエンドポイントで動作します。
-- **トークンを節約する GitHub Issue のデフォルト**（#169） — GitHub スキルがクローズ済み Issue の全履歴をデフォルトで同梱しなくなりました。
-- **3 つのサーバーすべてで環境変数による CORS 設定**（#422、#424） — 認証情報付きのワイルドカードオリジンはなくなりました。
-
-すべての変更履歴: **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 

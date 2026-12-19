@@ -1,18 +1,14 @@
-/* Shared layout safeguards; preserve the HUD's existing theme. */
-main > div { min-width: 0; }
-main .grid > * { min-width: 0; }
-main button:focus-visible, main a:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 3px;
-}
+main > div, main .grid > * { min-width: 0; }
+main :is(p, h1, h2, h3), [role="dialog"] { overflow-wrap: anywhere; }
 @media (max-width: 767px) {
-  main .hud-panel { max-width: 100%; }
   [data-slot="sheet-content"] { max-width: 100vw; }
   [data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
     max-width: calc(100vw - 1.5rem);
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
   }
+  main [data-slot="tabs-list"] { height: auto; flex-wrap: wrap; }
+  main [data-slot="tabs-trigger"] { min-height: 36px; }
+  main [data-slot="button"] { min-height: 36px; }
+  .icon-button { width: 36px; height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

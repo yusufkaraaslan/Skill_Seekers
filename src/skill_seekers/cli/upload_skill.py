@@ -53,18 +53,14 @@ def upload_skill_api(package_path, target="claude", api_key=None, **kwargs):
     except ValueError as e:
         return False, str(e)
 
-    # Get API key
-    if not api_key:
-        api_key = os.environ.get(adaptor.get_env_var_name(), "").strip()
-
-    # API key validation only for platforms that require it
-    if target in ["claude", "gemini", "openai"]:
-        if not api_key:
-            return False, f"{adaptor.get_env_var_name()} not set. Export your API key first."
-
-        # Validate API key format
-        if not adaptor.validate_api_key(api_key):
-            return False, f"Invalid API key format for {adaptor.PLATFORM_NAME}"
+    env_name = adaptor.get_env_var_name()
+    if not api_key and env_name:
+        api_key = os.environ.get(env_name, "")
+    api_key = (api_key or "").strip()
+    if adaptor.requires_api_key() and not api_key:
+        return False, f"{env_name} not set. Export your API key first."
+    if target in {"claude", "gemini", "openai"} and not adaptor.validate_api_key(api_key):
+        return False, f"Invalid API key format for {adaptor.PLATFORM_NAME}"
 
     package_path = Path(package_path)
 
@@ -74,14 +70,15 @@ def upload_skill_api(package_path, target="claude", api_key=None, **kwargs):
 
     skill_name = package_path.stem
 
-    print(f"📤 Uploading skill: {skill_name}")
+    operation = "Validating" if adaptor.VALIDATION_ONLY else "Uploading"
+    print(f"📤 {operation} skill: {skill_name}")
     print(f"   Target: {adaptor.PLATFORM_NAME}")
     print(f"   Source: {package_path}")
     print(f"   Size: {package_path.stat().st_size:,} bytes")
     print()
 
     # Upload using adaptor
-    print(f"⏳ Uploading to {adaptor.PLATFORM_NAME}...")
+    print(f"⏳ {operation} with {adaptor.PLATFORM_NAME}...")
 
     try:
         result = adaptor.upload(package_path, api_key, **kwargs)
@@ -90,6 +87,9 @@ def upload_skill_api(package_path, target="claude", api_key=None, **kwargs):
             print()
             print(f"✅ {result['message']}")
             print()
+            if result.get("validated"):
+                print("Validated the instructions. No hosted skill was created.")
+                return True, "Validation successful"
             if result.get("url"):
                 print("Your skill is now available at:")
                 print(f"   {result['url']}")

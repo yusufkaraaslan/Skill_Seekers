@@ -75,16 +75,19 @@ class TestBootstrapSkillE2E:
         assert "name:" in content[:500], "Missing name field"
         assert "description:" in content[:500], "Missing description field"
 
-    def test_bootstrap_output_line_count(self, run_bootstrap, output_skill_dir):
-        """Verify output SKILL.md has reasonable line count"""
-        result = run_bootstrap()
-        assert result.returncode == 0
-
-        line_count = len((output_skill_dir / "SKILL.md").read_text().splitlines())
-
-        # Should be substantial (header ~44 + auto-generated ~200+)
-        assert line_count > 100, f"SKILL.md too short: {line_count} lines"
-        assert line_count < 2000, f"SKILL.md suspiciously long: {line_count} lines"
+    def test_bootstrap_routes_to_sample_code_and_docs(self, run_bootstrap, output_skill_dir):
+        """Check the generated body contains usable project evidence after the standard header."""
+        assert run_bootstrap().returncode == 0
+        content = (output_skill_dir / "SKILL.md").read_text()
+        expected = {
+            "references/api_reference/service.md": "operation_0(value: str)",
+            "references/api_reference/test_service.md": "test_normalize()",
+            "references/documentation/overview/README.md": "Sample service",
+        }
+        for path, evidence in expected.items():
+            assert f"]({path})" in content
+            assert evidence in (output_skill_dir / path).read_text()
+        assert len(content.splitlines()) < 2000
 
     def test_skill_installable_to_claude(self, output_skill_dir, tmp_path, monkeypatch):
         """A generated skill is installed as files, not as a Python package."""

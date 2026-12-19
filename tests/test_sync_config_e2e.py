@@ -102,6 +102,9 @@ class _TestHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0].split("#")[0]
+        if path == "/docs/temporary":
+            self.send_error(503)
+            return
         content = _SITE_PAGES.get(path)
         if content is None:
             self.send_error(404)
@@ -223,6 +226,7 @@ class TestSyncConfigE2E(unittest.TestCase):
             rate_limit=0,
         )
 
+        self.assertIn(f"{self.base_url}api", discovered)
         # Only /api/ pages should be discovered
         for url in discovered:
             self.assertIn("/api", url, f"URL {url} does not match include pattern /api")
@@ -476,6 +480,61 @@ class TestSyncConfigCLIE2E(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+
+    def test_versioned_start_navigation_and_limits(self):
+        """Exercise the real apply command and verify the exact persisted list."""
+        root = self.base_url.rstrip("/")
+        cases = [
+            ("/docs?version=2", [], None, -1, 0, ["/docs/guide", "/docs?version=2"]),
+            ("/docs/guide", ["/docs"], "/guide", -1, 0, ["/docs/guide"]),
+            ("/docs/guide", ["/docs/temporary"], None, -1, 1, ["/docs/guide"]),
+            ("/docs/guide", ["/docs/"], None, 1, 1, ["/docs/guide"]),
+            ("/docs/guide", ["/other"], None, -1, 1, ["/docs/guide"]),
+        ]
+        base = f"http://127.0.0.1:{self.port}"
+        pages = {"/docs": '<a href="/docs/guide">Guide</a><a href="/docs2/outside">Other</a>'}
+        from unittest.mock import patch
+
+        with patch.dict(_SITE_PAGES, pages), tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            for seed, nav, include, limit, rc, expected in cases:
+                with self.subTest(seed=seed, nav=nav):
+                    cfg = {
+                        "name": "test",
+                        "base_url": root,
+                        "start_urls": [base + seed],
+                        "nav_seed_urls": [base + url for url in nav],
+                        "rate_limit": 0,
+                        "url_patterns": {"include": [include] if include else []},
+                    }
+                    path.write_text(json.dumps(cfg), encoding="utf-8")
+                    original = path.read_bytes()
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            "-m",
+                            "skill_seekers.cli.main",
+                            "sync-config",
+                            "--config",
+                            str(path),
+                            "--depth",
+                            "1",
+                            "--apply",
+                            "--max-pages",
+                            str(limit),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=20,
+                        check=False,
+                    )
+                    self.assertEqual(proc.returncode, rc, proc.stderr)
+                    self.assertEqual(
+                        json.loads(path.read_text(encoding="utf-8"))["start_urls"],
+                        [base + url for url in expected],
+                    )
+                    if rc:
+                        self.assertEqual(path.read_bytes(), original)
 
     def test_cli_dry_run(self):
         """CLI dry-run should print diff and exit 0."""

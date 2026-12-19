@@ -240,34 +240,38 @@ skill-seekers create .
 # Specific directory
 skill-seekers create ./my-project
 
-# With explicit command
-skill-seekers create ./my-project
+# Look up a question in existing Markdown without creating a skill
+skill-seekers context ./my-project/docs "How do I run tests?"
 ```
 
 ### Analysis Presets
 
 ```bash
-# Quick analysis (1-2 min)
-skill-seekers create ./my-project --preset quick
+# Navigate a project by file
+skill-seekers create ./my-project --preset quick --enhance-level 0
 
-# Standard analysis (5-10 min) - default
-skill-seekers create ./my-project --preset standard
+# Find API signatures, patterns and examples
+skill-seekers create ./my-project --preset standard --enhance-level 0
 
-# Comprehensive (20-60 min)
-skill-seekers create ./my-project --preset comprehensive
+# Include how-to guides
+skill-seekers create ./my-project --preset comprehensive --enhance-level 0
 ```
 
 ### What Gets Analyzed
 
 | Feature | Quick | Standard | Comprehensive |
 |---------|-------|----------|---------------|
-| Code structure | ✅ | ✅ | ✅ |
-| API extraction | ✅ | ✅ | ✅ |
-| Comments | - | ✅ | ✅ |
-| Patterns | - | ✅ | ✅ |
-| Test examples | - | - | ✅ |
-| How-to guides | - | - | ✅ |
-| Config patterns | - | - | ✅ |
+| Analysis depth | Surface | Deep | Full |
+| Project Markdown | ✅ | ✅ | ✅ |
+| Source navigation | File map | API references | API references |
+| Dependencies and patterns | — | ✅ | ✅ |
+| Test examples | — | ✅ | ✅ |
+| How-to guides | — | — | ✅ |
+| Config patterns | — | ✅ | ✅ |
+
+These `create` presets apply to local directories. An explicit `--depth` overrides the preset depth. Individual skip flags take precedence. Without a preset, local creation uses deep analysis with how-to guides enabled. What appears depends on which files and languages the project contains.
+
+The preset leaves the AI setting alone. Use `--enhance-level 0` for a first pass without AI, or `--enhance-level 1 --agent codex` to have Codex edit the entry point. Add `--index` for a [portable search tool](../features/SKILL_SEARCH_INDEX.md).
 
 ### Language Filtering
 
@@ -388,9 +392,11 @@ pip install skill-seekers[jupyter]
 # Extract from .html
 skill-seekers create docs.html --name offline-docs
 
-# With explicit command
-skill-seekers create docs.html
+# Explicitly select the rendered pages in a mixed documentation tree
+skill-seekers create --html-path ./docs/export --name offline-docs --enhance-level 0
 ```
+
+Use `skill-seekers detect ./docs --json` to check the selected converter. A directory with at least two visible top-level Markdown files and no top-level HTML page is treated as a local collection, even when it contains a large nested site export. Point at the export itself or use `--html-path` to read those pages.
 
 **Handles:** Full HTML parsing, text extraction, link resolution.
 

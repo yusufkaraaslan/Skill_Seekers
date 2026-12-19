@@ -1,15 +1,62 @@
 # Changelog
 
-All notable changes to Skill Seeker will be documented in this file.
+All notable changes to Skill Seekers will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- FastMCP `enhance_skill` accepts an optional `model` for API enhancement. Agents can select a gateway model per request without changing the server environment.
+- **[Straitly](https://straitly.ai/docs/quickstart)** — Install `skill-seekers[straitly]` and pass `--target straitly` to package locally. Enhancement and chat validation use `STRAITLY_API_KEY` and default to `deepseek/deepseek-v4-1-flash-1017`. Override it with `--model`. Thanks to [@HashimSyedUBC](https://github.com/HashimSyedUBC) for the adaptor and offline tests in [#500](https://github.com/yusufkaraaslan/Skill_Seekers/pull/500).
+- **[TeamoRouter](https://teamorouter.com/docs/api-integration)** — Install `skill-seekers[teamorouter]` and pass `--target teamorouter` to package locally. Enhancement and chat validation use `TEAMOROUTER_API_KEY` and default to `deepseek-v4-flash`. Override it with `--model`. Thanks to [@2867297362mjb-sketch](https://github.com/2867297362mjb-sketch) for the adaptor and offline tests in [#498](https://github.com/yusufkaraaslan/Skill_Seekers/pull/498).
+- **LiteLLM** — Install `skill-seekers[litellm]` to use `--target litellm` with provider-qualified models and SDK-managed credentials. Set `SKILL_SEEKER_PROVIDER=litellm` for creation and automated enhancement. Packaging alone runs locally. Thanks to @prodmanpd for the SDK transport and offline coverage (#506). See [LiteLLM setup](docs/features/ENHANCEMENT_MODES.md#litellm).
+
+- **Package reports** — `skill-seekers package DIR --json` and FastMCP `package_skill(json_output=True)` return the package path, provider outcome and marketplace result. Scripts can check `upload_result.validated` and the model for chat validation, `uploaded` for a persistent upload, and `marketplace.success` for plugin publication. See the [upload guide](docs/guides/UPLOAD_GUIDE.md#read-a-package-report).
+
+- **[Developer workspace](docs/guides/WEB_UI.md)** — Open `skill-seekers ui` and start a draft from a URL, repository, or local path. The workspace suggests a source type and skill name, shows the output path, and lets you preview a build without fetching sources, running an agent, or writing a skill.
+- **Workspace search and job links** — Press Ctrl+K or ⌘K to find a skill or page. Bookmark filtered lists, open `SKILL.md` directly in view or edit mode, and follow a build or retry at `/jobs/<id>`. Completed builds link to the generated skill and downloadable packages.
+- **[Local context lookup](docs/features/SKILL_SEARCH_INDEX.md)** — `skill-seekers context <path> "question"` returns cited excerpts from Markdown or a skill. It reads the latest files without calling AI or saving an index. Generated `scripts/search.py` files now support `--context`, `--limit`, `--max-chars`, and JSON output.
+- **Build and install from the CLI** — `create --install-to codex` copies a finished skill into the current project's `.agents/skills/`. Use `create --json` to inspect build, index, and installation results, including warnings and partial failures.
+
+### Changed
+
+- **MCP delivery is opt-in** — `package_skill` and `install_skill` now default to `auto_upload=false`. Set `auto_upload=true` to keep provider validation or upload in an automated MCP job. The CLI `install` command retains its existing upload setting. Chat validation sends instructions to the provider and creates no hosted skill. See the [migration guide](docs/guides/MIGRATION_GUIDE.md#provider-delivery-after-3110).
+- **Explicit delivery failures** — `package --upload` now exits with status 1 if required credentials are missing. The local package stays available. When both `--upload` and `--marketplace` are requested, the command attempts both and reports failures independently.
+
+- New workspace drafts start with AI enhancement off, no package formats selected, and rule-based merging for multiple sources. Single local folders default to the Standard analysis preset. Workflows can still use an agent. Previews and rejected submissions keep the draft in the browser tab. CLI enhancement defaults are unchanged.
+- The workspace groups navigation in a collapsible sidebar, separates Settings from Environment, and adapts to smaller screens. Editors warn before discarding unsaved changes.
+- Local and combined builds link to project guides, API sections, and examples in the generated references. Quality checks evaluate the usefulness of links and instructions in short guides. `create --help` lists common options and `--help-all` shows the full set.
+
+### Security
+
+- **Gemini archives** — Gemini checks the entire archive before extracting files. Replace symbolic links with regular files before packaging. Hard-linked references are stored as independent files. Thanks to @fuqi-jia for the report (#508) and @sarankumar1325 for the upload checks (#509).
+- **MCP config downloads** — Both servers keep `fetch_config` writes inside `configs/`. For a custom location, use a subdirectory such as `configs/team`. Named installs use temporary downloads so an existing project preset survives a failed build. See the [MCP reference](docs/reference/MCP_REFERENCE.md#fetch_config). Thanks to @pzr21 for reporting #496 and @adembilge for the shared path checks (#510).
+
 ### Fixed
 
-- **Claude enhancement on current anthropic SDKs** (#480) — `enhance` no longer sends `temperature`, which `Messages.create()` stopped accepting in anthropic 1.0 and current Claude models reject outside the default. `ClaudeAdaptor.enhance` and `SkillEnhancer.enhance_skill_md` both passed `0.3`, so every API-mode Claude enhancement raised `TypeError` before any request and was reported as an empty or truncated response. Both call sites now leave the provider default in place; the OpenAI, Gemini and OpenAI-compatible paths keep their existing sampling settings.
+- MCP `install_skill` uses the path from the package report. If provider validation or upload fails, it still attempts the requested marketplaces and reports which steps failed. Use `dry_run=true` with a local config to preview its marketplace list.
+- The [Actions template](templates/github-actions/update-skills.yml) passes the source to `create --output` and the selected target to `package`. It uses the reported package path and checks that the file exists before creating an update PR. Thanks to [@2867297362mjb-sketch](https://github.com/2867297362mjb-sketch) for adding the TeamoRouter choice in [#498](https://github.com/yusufkaraaslan/Skill_Seekers/pull/498).
+- MCP `enhance_skill(mode="local")` explicitly selects the local agent, including when an API provider is configured. A local request no longer requires an API-capable package target.
+
+- OpenAI-compatible chat providers check for their own credentials before sending instructions. Error messages name the required environment variable. Thanks to @2867297362mjb-sketch, @HashimSyedUBC and @prodmanpd for the provider contributions that led to these shared checks (#498, #500, #506).
+
+- **RAG exports** — Standard packaging keeps short passages, including a final instruction below the minimum chunk size. Rebuild affected exports from the original documents. Thanks to @shlokbam for reporting #502 and fixing it in #503.
+- **Skill metadata** — Markdown, Pinecone, OpenCode and marketplace readers now recognize frontmatter delimiters only on their own lines. OpenCode also reads quoted and multiline descriptions consistently. Thanks to @hyofeng for the shared parser (#520).
+- **RSS references** — An `index` tag keeps its articles in `references/index-category.md` alongside the navigation index. Thanks to @Manoj7ar (#519).
+- **WebVTT transcripts** — Numeric cue text such as `2026` survives transcription. Numeric cue identifiers stay out of the transcript. Thanks to @zealous1 for reporting #481 and @kolinabir for fixing it (#517).
+- **Router files** — Router generation reads configs and writes Markdown and JSON in UTF-8, including on systems with a different default encoding. Thanks to @stella-h-choi for the Markdown fix (#505).
+- **Configuration updates** — `sync-config` respects directory and page-file roots, follows versioned starting URLs and uses navigation pages to discover matching links. Incomplete discovery from a transient failure or an exhausted page budget exits with status 1 and leaves the file unchanged. Review `sync-config` output before using `--apply`. Thanks to @chuenchen309 for aligning crawl scope (#499), building on @goranai's work in #488.
+- **Documentation extraction** — Lists, tables and instructions around embedded examples survive extraction and reference generation. Re-scrape affected pages to recover missing content. Thanks to @alialrikabi313 for list and table support (#527).
+- **MiniMax M4** — Explicit `AgentClient.call_with_video` calls support inline video over both API protocols. Leave thinking at its default or choose `adaptive` for M4. The CLI video scraper still uses frames. Thanks to @octo-patch (#507).
+
+- Workspace builds now pass converter-specific flags through the shared CLI parser and respect explicit source choices for ambiguous inputs. Previews no longer appear as completed builds in skill history, and jobs with identical skill names use the correct output directory.
+- Local rebuilds retire stale generated references while preserving edited notes. Installation failures keep a completed build available for retry and protect existing copies during replacement.
+- **Claude skill enhancement** — Both the `enhance` command and the standalone `SkillEnhancer` now omit the hardcoded `temperature=0.3` from Claude requests. This fixes an SDK error that surfaced as an empty or truncated enhancement response. Thanks to @Goldloli. ([#495](https://github.com/yusufkaraaslan/Skill_Seekers/pull/495), fixes #480)
+- **Default Claude model** — API enhancement now uses `claude-sonnet-5-5` when no model is specified, replacing the retired `claude-sonnet-4-20250514`. Users can override the default with `--model`, `SKILL_SEEKER_MODEL`, or `ANTHROPIC_MODEL`, in that order. ([#513](https://github.com/yusufkaraaslan/Skill_Seekers/pull/513), fixes #511)
+- **Direct Claude API calls** — `AgentClient.call()` now omits `temperature` from native Anthropic requests even when a caller supplies it. MiniMax still receives the requested temperature when using the Anthropic protocol. ([#514](https://github.com/yusufkaraaslan/Skill_Seekers/pull/514), fixes #512)
 
 ## [3.11.0] - 2026-11-27
 
@@ -2735,7 +2782,7 @@ fetch_config(source="team", config_name="react-custom")
 
 ### See Also
 - [GIT_CONFIG_SOURCES.md](docs/reference/GIT_CONFIG_SOURCES.md) - Complete guide
-- [configs/example-team/](configs/example-team/) - Example repository
+- [configs/example-team/](https://github.com/yusufkaraaslan/Skill_Seekers/tree/70ca1d9ba641ef71e6091c77604c48ef29b66ea5/configs/example-team) - Example repository
 - [Issue #211](https://github.com/yusufkaraaslan/Skill_Seekers/issues/211) - Original feature request
 
 ---

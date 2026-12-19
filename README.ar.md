@@ -10,11 +10,11 @@
 >
 > تمت ترجمة هذا المستند تلقائيًا بواسطة الذكاء الاصطناعي. على الرغم من حرصنا على جودة الترجمة، قد تتضمن تعبيرات غير دقيقة.
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
+[![Version](https://img.shields.io/github/v/release/yusufkaraaslan/Skill_Seekers)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
@@ -23,7 +23,7 @@
 
 <a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-**🧠 طبقة البيانات لأنظمة الذكاء الاصطناعي.** يحوّل Skill Seekers مواقع التوثيق ومستودعات GitHub وملفات PDF ومقاطع الفيديو ودفاتر Jupyter وصفحات الويكي وغيرها — **18 نوع مصدر** — إلى أصول معرفية مُهيكلة، جاهزة لتشغيل مهارات الذكاء الاصطناعي (Claude وGemini وOpenAI)، ومسارات RAG (LangChain وLlamaIndex وPinecone)، ومساعدي البرمجة بالذكاء الاصطناعي (Cursor وWindsurf وCline). جهّز مرة واحدة، وصدّر إلى **22 هدفًا**.
+**🧠 طبقة البيانات لأنظمة الذكاء الاصطناعي.** يحوّل Skill Seekers مواقع التوثيق ومستودعات GitHub وملفات PDF ومقاطع الفيديو ودفاتر Jupyter وصفحات الويكي وغيرها — **18 نوع مصدر** — إلى أصول معرفية مُهيكلة، جاهزة لتشغيل مهارات الذكاء الاصطناعي (Claude وGemini وOpenAI)، ومسارات RAG (LangChain وLlamaIndex وPinecone)، ومساعدي البرمجة بالذكاء الاصطناعي (Cursor وWindsurf وCline). جهّز مرة واحدة، وصدّر إلى **23 هدفًا**.
 
 ## 💛 الرعاة
 
@@ -35,6 +35,19 @@
 
 ---
 
+## مساحة عمل محلية للمطوّرين (تجريبية)
+
+شغّل `skill-seekers ui` من مجلد مشروعك. في الواجهة الجديدة، أدخل رابطًا أو مسار ملف لمعاينة خطة البناء ومتابعة المهام وتحرير `SKILL.md`.
+
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+[http://127.0.0.1:8770](http://127.0.0.1:8770) · [تشغيل الواجهة الجديدة من الشيفرة المصدرية](docs/guides/WEB_UI.md#launch-the-workspace) · [سجل التغييرات](CHANGELOG.md)
+
+[![مساحة عمل محلية للمطوّرين (تجريبية)](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
 ## 🚀 البدء السريع
 
 ```bash
@@ -42,13 +55,13 @@
 pip install skill-seekers
 
 # 2. أنشئ مهارة من أي مصدر
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. حزّمها لمنصة الذكاء الاصطناعي التي تستخدمها
 skill-seekers package output/django --target claude
 ```
 
-أصبح لديك الآن `output/django-claude.zip`، جاهز للاستخدام.
+أصبح لديك الآن `output/django.zip`، جاهز للاستخدام.
 
 ```bash
 # اختر وكيل ذكاء اصطناعي مختلفًا للتحسين (الافتراضي: claude)
@@ -102,9 +115,9 @@ skill-seekers create --chat-export-path ./slack-export --name team-chat  # Slack
 
 ```bash
 pip install skill-seekers              # الأساس: الاستخراج وGitHub وPDF والتحزيم
-pip install skill-seekers[all-llms]    # + كل منصات نماذج اللغة
-pip install skill-seekers[mcp]         # + خادم MCP
-pip install skill-seekers[all]         # كل شيء
+pip install "skill-seekers[all-llms]"    # + كل منصات نماذج اللغة
+pip install "skill-seekers[mcp]"         # + خادم MCP
+pip install "skill-seekers[all]"         # كل شيء
 ```
 
 **لست متأكدًا مما تحتاج إليه؟** شغّل المعالج: `skill-seekers-setup`
@@ -168,7 +181,7 @@ pip install skill-seekers[all]         # كل شيء
 | **قواعد البيانات الشعاعية** | بيانات مُهيّأة مسبقًا وجاهزة للإدراج | Pinecone، Chroma، Weaviate، FAISS، Qdrant |
 | **مساعدو البرمجة بالذكاء الاصطناعي** | ملفات سياق يقرأها ذكاء بيئة التطوير تلقائيًا | Cursor، Windsurf، Cline، Continue.dev |
 
-### أهداف التصدير (22)
+### أهداف التصدير (23)
 
 ```bash
 skill-seekers package output/react --target claude      # → مهارة Claude (ZIP + YAML)
@@ -177,7 +190,7 @@ skill-seekers package output/react --target llama-index # → عُقد TextNodes
 skill-seekers package output/react --target ibm-bob     # → مجلد مهارة IBM Bob
 ```
 
-**منصات نماذج اللغة (13):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `together` · `fireworks` · `markdown`
+**منصات نماذج اللغة (16):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG والقواعد الشعاعية (8):** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **أخرى (2):** `atlas` · `ibm-bob`
 
@@ -185,11 +198,9 @@ skill-seekers package output/react --target ibm-bob     # → مجلد مهار�
 
 ### لماذا هذا مهم
 
-- ⚡ **أسرع بنسبة 99%** — أيام من تجهيز البيانات يدويًا ← من 15 إلى 45 دقيقة
-- 🎯 **جودة مهارات حقيقية** — ملفات `SKILL.md` تتجاوز 500 سطر مع أمثلة وأنماط وأدلة
 - 📊 **مقاطع جاهزة لـ RAG** — التقطيع الذكي يحافظ على كتل الشيفرة والسياق
 - 🔄 **متعدد المصادر** — ادمج التوثيق وGitHub وملفات PDF ومقاطع الفيديو في أصل معرفي واحد
-- 🌐 **تجهيز واحد لكل الأهداف** — صدّر إلى 22 هدفًا دون إعادة الاستخراج
+- 🌐 **تجهيز واحد لكل الأهداف** — صدّر إلى 23 هدفًا دون إعادة الاستخراج
 - ✅ **مُختبَر ميدانيًا** — أكثر من 3,900 اختبار، و68 إعدادًا مسبقًا لسير العمل، وجاهز للإنتاج
 
 ---
@@ -261,7 +272,7 @@ YouTube وVimeo والملفات المحلية. تفريغ نصي بثلاثة 
 python -m skill_seekers.mcp.server_fastmcp
 
 # وضع HTTP (Cursor، وWindsurf، وIntelliJ)
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
+python -m skill_seekers.mcp.server_fastmcp --http --port 8765
 ```
 
 ثم اطلب من مساعدك ببساطة: *«حزّم مهارة React وارفعها.»*
@@ -272,17 +283,18 @@ python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
 
 ## 🤖 التثبيت في وكلاء الذكاء الاصطناعي
 
-تُثبَّت المهارات تلقائيًا في **19 وكيل برمجة بالذكاء الاصطناعي**:
+اختر الوكيل باستخدام `--agent` وتحقق من مسار التثبيت باستخدام `--dry-run` قبل نسخ المهارة.
 
 ```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # كل وكيل مُكتشَف
-skill-seekers install-agent output/react/ --agent cursor --dry-run
+skill-seekers install-agent output/django --agent codex --dry-run
+skill-seekers install-agent output/django --agent codex
+skill-seekers install-agent output/django --agent cursor
 ```
 
 | الوكيل | المسار | النطاق |
 |-------|------|-------|
 | Claude Code | `~/.claude/skills/` | عام |
+| Codex | `.agents/skills/` | مشروع |
 | Cursor | `.cursor/skills/` | مشروع |
 | VS Code / Copilot | `.github/skills/` | مشروع |
 | Amp | `~/.amp/skills/` | عام |
@@ -344,7 +356,7 @@ graph LR
 |--------|---------|
 | **CLICore** | موزّع أوامر بأسلوب Git، وكشف تلقائي لنوع المصدر |
 | **Scrapers** | 18 مُستخرِجًا لأنواع المصادر فوق طبقة بناء مشتركة |
-| **Adaptors** | 22 صيغة منصة إخراج خلف صنف مجرّد واحد هو `SkillAdaptor` |
+| **Adaptors** | 23 صيغة منصة إخراج خلف صنف مجرّد واحد هو `SkillAdaptor` |
 | **Analysis** | خط معالجة قواعد الشيفرة C3.x، وعشرة كواشف لأنماط GoF |
 | **Enhancement** | التحسين بالذكاء الاصطناعي عبر ناقل واحد هو `AgentClient` |
 | **Packaging** | تحزيم المهارات ورفعها وتثبيتها |
@@ -352,19 +364,6 @@ graph LR
 | **Sync** | كشف تغيّرات التوثيق والإشعار بها |
 
 ← [بنية UML](docs/UML_ARCHITECTURE.md) · [مرجع API](docs/reference/API_REFERENCE.md) · [بنية المهارات](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 الجديد في v3.9.0
-
-- **محلل HTML احتياطي للترميز المكسور** (#96) — الصفحات المشوّهة بشدة لم تعد تُستخرج فارغة؛ والصفحات سليمة البنية تبقى مطابقة بايت ببايت.
-- **إعادة المحاولة عند الأعطال العابرة** — يعيد مستخرج التوثيق (#97) و`fetch_config` في MCP (#92) المحاولة الآن عند انقطاعات الاتصال وأخطاء 5xx مع تراجع تدريجي؛ أما أخطاء 4xx فتفشل فورًا.
-- **تفريغ صوتي احتياطي عبر Whisper** (#420) — مقاطع الفيديو المحلية بلا ترجمات تحصل أخيرًا على نص حقيقي.
-- **قراءة الصور بـ OCR في MiniMax ومزوّدون متعددو الوسائط مبنيّون على سجل** (#423) — يعلن كل مزوّد عن بروتوكول اتصاله وقدرته على معالجة الصور؛ والمفاتيح الصادرة في الصين تعمل مع نقطة النهاية الصحيحة.
-- **إعدادات افتراضية موفّرة للتوكنات في مشكلات GitHub** (#169) — لم تعد مهارات GitHub تتضمن كامل سجل المشكلات المغلقة افتراضيًا.
-- **ضبط CORS عبر متغيرات البيئة في الخوادم الثلاثة جميعها** (#422، #424) — لا مزيد من المصادر الشاملة مع بيانات الاعتماد.
-
-السجل الكامل: **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 

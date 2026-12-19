@@ -329,8 +329,10 @@ def _describe_skill(
     if len(raw.encode("utf-8")) > MAX_CONTENT_BYTES:
         raw = raw[:MAX_CONTENT_BYTES]
     try:
-        updated = time.strftime("%Y-%m-%d", time.localtime(skill_md.stat().st_mtime))
+        modified = skill_md.stat().st_mtime
+        updated = time.strftime("%Y-%m-%d", time.localtime(modified))
     except OSError:
+        modified = 0.0
         updated = "—"
     source_type = override.get("source_type") or sidecar.get("source_type") or "docs"
     if source_type not in KNOWN_SOURCE_TYPES:
@@ -347,6 +349,7 @@ def _describe_skill(
         "version": str(front.get("version") or sidecar.get("version") or "1.0.0"),
         "sizeKb": _dir_size_kb(skill_dir),
         "updatedAt": updated,
+        "modifiedAt": modified,
         "quality": _quality_for(skill_dir, meta_cache),
         "tags": override.get("tags", []),
         "files": list_skill_files(skill_dir),
@@ -373,6 +376,7 @@ def _describe_global_only(
     if len(raw.encode("utf-8")) > MAX_CONTENT_BYTES:
         raw = raw[:MAX_CONTENT_BYTES]
     origin, plugin_name = classify_origin(skill_dir, root)
+    modified = skill_md.stat().st_mtime if skill_md.is_file() else 0.0
     source_type = override.get("source_type") or sidecar.get("source_type") or "docs"
     if source_type not in KNOWN_SOURCE_TYPES:
         source_type = "docs"
@@ -389,9 +393,8 @@ def _describe_global_only(
         "sizeKb": _dir_size_kb(skill_dir)
         if skill_dir.is_dir()
         else max(1, round(skill_dir.stat().st_size / 1024)),
-        "updatedAt": time.strftime("%Y-%m-%d", time.localtime(skill_md.stat().st_mtime))
-        if skill_md.is_file()
-        else "—",
+        "updatedAt": time.strftime("%Y-%m-%d", time.localtime(modified)) if modified else "—",
+        "modifiedAt": modified,
         "quality": _quality_for(skill_dir, meta_cache) if skill_dir.is_dir() else 0,
         "tags": override.get("tags", []),
         "files": list_skill_files(skill_dir) if skill_dir.is_dir() else [],

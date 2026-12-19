@@ -1,0 +1,36 @@
+<svg viewBox="0 0 280 212" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="base" x2="1" y2="1">
+      <stop stop-color="#354972"/><stop offset="1" stop-color="#272f52"/>
+    </linearGradient>
+    <linearGradient id="middle" x2="1" y2="1">
+      <stop stop-color="#315979"/><stop offset="1" stop-color="#203854"/>
+    </linearGradient>
+    <linearGradient id="cover" x2=".8" y2="1">
+      <stop stop-color="#527f99"/><stop offset=".5" stop-color="#2e6275"/><stop offset="1" stop-color="#194050"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#397c84"/><stop offset=".48" stop-color="#3f929d"/><stop offset=".53" stop-color="#254c5b"/><stop offset="1" stop-color="#193645"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".5" y2="1">
+      <stop stop-color="#83d7ea"/><stop offset="1" stop-color="#63ddd9"/>
+    </linearGradient>
+    <path id="layer" d="M54 72 Q43 65 54 58 L132 17 Q140 13 148 17 L226 58 Q237 65 226 72 L148 114 Q140 118 132 114Z"/>
+    <path id="side" d="M48.5 65V74Q48 78 54 81L132 123Q140 127 148 123L226 81Q232 78 231.5 74V65Z"/>
+  </defs>
+  <g stroke-linejoin="round" stroke-width="1.3">
+    <g transform="translate(0 66)" opacity=".66" stroke="#7477b2">
+      <use href="#side" fill="#292842"/>
+      <use href="#layer" fill="url(#base)"/>
+    </g>
+    <g transform="translate(0 36)" stroke="#629cbc">
+      <use href="#side" fill="#1c344b"/>
+      <use href="#layer" fill="url(#middle)"/>
+    </g>
+    <g transform="translate(0 6)" stroke="url(#rim)">
+      <use href="#side" fill="url(#edge)"/>
+      <use href="#layer" fill="url(#cover)"/>
+    </g>
+    <path d="M113 60 92 71l21 11m54-22 21 11-21 11m-36 6 18-34" stroke="#a9f5f0" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

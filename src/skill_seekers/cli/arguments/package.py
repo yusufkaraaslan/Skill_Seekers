@@ -20,6 +20,13 @@ PACKAGE_ARGUMENTS: dict[str, dict[str, Any]] = {
         },
     },
     # Control options
+    "json": {
+        "flags": ("--json",),
+        "kwargs": {
+            "action": "store_true",
+            "help": "Report the package path and delivery outcomes as JSON. Suppresses folder opening.",
+        },
+    },
     "no_open": {
         "flags": ("--no-open",),
         "kwargs": {
@@ -70,7 +77,7 @@ PACKAGE_ARGUMENTS: dict[str, dict[str, Any]] = {
         "flags": ("--upload",),
         "kwargs": {
             "action": "store_true",
-            "help": "Automatically upload after packaging (requires platform API key)",
+            "help": "Request delivery after packaging. Chat providers validate instructions without hosting a skill.",
         },
     },
     # Streaming options

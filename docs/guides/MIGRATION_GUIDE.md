@@ -6,6 +6,16 @@
 
 ---
 
+## Provider delivery after 3.11.0
+
+For automated MCP pipelines, explicitly set `auto_upload=true` on `package_skill` or `install_skill` to continue requesting provider delivery. Omitting it now keeps packaging local. Installation can still run scraping and enhancement. A configured marketplace publication is a separate operation.
+
+```python
+package_skill(skill_dir="output/react", target="requesty", auto_upload=True, json_output=True)
+```
+
+FastMCP returns a JSON string for this call. Read `upload_result.validated` for a chat check and `uploaded` for a persistent upload. The CLI equivalent is `skill-seekers package output/react --target requesty --upload --json`. A failed request now yields a nonzero exit status even when packaging succeeded. Retain `package_path` to retry. See the [report fields](UPLOAD_GUIDE.md#read-a-package-report).
+
 ## Overview
 
 This guide helps you upgrade Skill Seekers between major versions. Each section covers breaking changes, new features, and step-by-step migration instructions.

@@ -9,15 +9,19 @@
 | **Claude AI** | ZIP | ✅ Anthropic API | ✅ Sonnet 4 | ANTHROPIC_API_KEY |
 | **Google Gemini** | tar.gz | ✅ Files API | ✅ Gemini 2.0 | GOOGLE_API_KEY |
 | **OpenAI ChatGPT** | ZIP | ✅ Responses API | ✅ GPT-4o | OPENAI_API_KEY |
-| **MiniMax** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **OpenCode** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **Kimi** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **DeepSeek** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **Qwen** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **OpenRouter** | ZIP | ❌ 手动 | ❌ 无 | 无 |
+| **MiniMax** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | MINIMAX_API_KEY |
+| **OpenCode** | 目录 | ❌ 手动 | ❌ 无 | 无 |
+| **Kimi** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | MOONSHOT_API_KEY |
+| **DeepSeek** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | DEEPSEEK_API_KEY |
+| **Qwen** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | DASHSCOPE_API_KEY |
+| **OpenRouter** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | OPENROUTER_API_KEY |
 | **Requesty** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | REQUESTY_API_KEY（验证/增强） |
-| **Together AI** | ZIP | ❌ 手动 | ❌ 无 | 无 |
-| **Fireworks AI** | ZIP | ❌ 手动 | ❌ 无 | 无 |
+| **TeamoRouter** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | TEAMOROUTER_API_KEY（验证/增强） |
+| **Straitly** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | STRAITLY_API_KEY（验证/增强） |
+| **Atlas Cloud** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | ATLAS_API_KEY（验证/增强） |
+| **LiteLLM** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | 由模型提供商管理凭据 |
+| **Together AI** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | TOGETHER_API_KEY |
+| **Fireworks AI** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | FIREWORKS_API_KEY |
 | **IBM Bob** | 目录 | ❌ 手动 | ❌ 无 | 无 |
 | **LangChain** | JSON | ❌ 手动 | ❌ 无 | 无 |
 | **LlamaIndex** | JSON | ❌ 手动 | ❌ 无 | 无 |
@@ -29,9 +33,7 @@
 | **Qdrant** | 向量 | ❌ 手动 | ❌ 无 | 无 |
 | **通用 Markdown** | ZIP | ❌ 手动 | ❌ 无 | 无 |
 
-Requesty 打包在本地完成，无需 API 密钥。`upload` 命令通过聊天请求验证打包后的系统指令，
-不会创建托管技能，也不会上传参考文件。增强功能使用 `REQUESTY_API_KEY` 将技能内容和
-参考文档发送到 Requesty。
+Requesty、TeamoRouter 和 Straitly 均在本地打包，无需 API 密钥。`upload` 通过聊天请求验证打包后的系统指令，不会创建托管技能，也不会上传参考文件。增强功能会将技能内容和参考文档发送到所选平台。请为对应的平台设置 `REQUESTY_API_KEY`、`TEAMOROUTER_API_KEY` 或 `STRAITLY_API_KEY`。
 
 ## 技能模式支持
 
@@ -366,7 +368,7 @@ A：
 - **Gemini：** 如果你需要长上下文（1M token）或 grounding
 - **OpenAI：** 如果你需要向量搜索和语义检索
 - **MiniMax/Kimi/DeepSeek/Qwen：** 适合中文 LLM 生态系统兼容
-- **OpenRouter/Requesty/Together/Fireworks：** 适合多模型路由或开源模型访问
+- **OpenRouter/Requesty/TeamoRouter/Straitly/Together/Fireworks：** 适合多模型路由或开源模型访问
 - **Markdown：** 如果你需要通用兼容性或离线使用
 
 **Q：我可以为不同平台增强技能吗？**

@@ -24,9 +24,10 @@ from skill_seekers.cli.arguments.create import (
 class TestUniversalArguments:
     """Test universal argument definitions."""
 
-    def test_universal_count(self):
-        """Should have exactly 22 universal arguments."""
-        assert len(UNIVERSAL_ARGUMENTS) == 22
+    def test_install_to_is_universal(self):
+        """The installer is an explicit opt-in for every source."""
+        assert UNIVERSAL_ARGUMENTS["install_to"]["flags"] == ("--install-to",)
+        assert "codex" in UNIVERSAL_ARGUMENTS["install_to"]["kwargs"]["choices"]
 
     def test_universal_argument_names(self):
         """Universal arguments should have expected names."""
@@ -35,6 +36,8 @@ class TestUniversalArguments:
             "description",
             "output",
             "index",
+            "install_to",
+            "json",
             "enhance_level",
             "api_key",
             "dry_run",
@@ -133,9 +136,8 @@ class TestArgumentHelpers:
         """Should return set of universal argument names."""
         names = get_universal_argument_names()
         assert isinstance(names, set)
-        assert (
-            len(names) == 22
-        )  # Phase 2: added 4 workflow arguments + local_repo_path + doc_version
+        assert names == set(UNIVERSAL_ARGUMENTS)
+        assert "install_to" in names
         assert "name" in names
         assert "index" in names
         assert "enhance_level" in names  # Phase 1: consolidated flag

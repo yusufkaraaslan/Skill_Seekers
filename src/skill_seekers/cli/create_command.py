@@ -4,9 +4,12 @@ Auto-detects source type (web, GitHub, local, PDF, config) and routes
 to appropriate converter via get_converter().
 """
 
-import sys
-import logging
 import argparse
+import json
+import logging
+import sys
+from contextlib import redirect_stdout
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +29,20 @@ from skill_seekers.cli.arguments.create import (
 logger = logging.getLogger(__name__)
 
 
+@dataclass
+class CreateResult:
+    """Completed steps of one build, including usable output after a failed installation."""
+
+    source_type: str | None = None
+    dry_run: bool = False
+    skill_dir: str | None = None
+    enhanced: bool | None = None
+    index: dict | None = None
+    installed_dir: str | None = None
+    warnings: list[str] = field(default_factory=list)
+    error: str | None = None
+
+
 class CreateCommand:
     """Unified create command implementation."""
 
@@ -40,20 +57,33 @@ class CreateCommand:
         """
         self.args = args
         self.source_info: SourceInfo | None = None
+        self.result = CreateResult()
         self._parser_defaults = (
             parser_defaults if parser_defaults is not None else get_create_defaults()
         )
 
     def execute(self) -> int:
-        """Execute the create command.
+        """Run creation and optionally emit a single machine-readable result."""
+        self.result = CreateResult()
+        if not getattr(self.args, "json", False):
+            return self._create()
 
-        Returns:
-            Exit code (0 for success, non-zero for error)
-        """
+        # Some converters and local agents still use print() for progress.
+        with redirect_stdout(sys.stderr):
+            try:
+                code = self._create()
+            except (OSError, ValueError, RuntimeError, ImportError) as exc:
+                self.result.error = str(exc)
+                code = 1
+        print(json.dumps({"ok": code == 0, **asdict(self.result)}, ensure_ascii=False))
+        return code
+
+    def _create(self) -> int:
+        """Execute the conversion and requested post-processing steps."""
         log_level = logging.INFO
         if getattr(self.args, "verbose", False):
             log_level = logging.DEBUG
-        elif getattr(self.args, "quiet", False):
+        elif getattr(self.args, "quiet", False) or getattr(self.args, "json", False):
             log_level = logging.WARNING
         logging.basicConfig(level=log_level, format="%(levelname)s: %(message)s")
 
@@ -65,12 +95,15 @@ class CreateCommand:
             self.source_info = SourceDetector.resolve(
                 detection_input, html_path=getattr(self.args, "html_path", None)
             )
+            self.result.source_type = self.source_info.type
             logger.info(f"Detected source type: {self.source_info.type}")
             logger.debug(f"Parsed info: {self.source_info.parsed}")
         except SourceValidationError as e:
-            logger.error(f"Source validation failed: {e}")
+            self.result.error = f"Source validation failed: {e}"
+            logger.error("%s", self.result.error)
             return 1
         except ValueError as e:
+            self.result.error = str(e)
             logger.error(str(e))
             return 1
 
@@ -92,43 +125,97 @@ class CreateCommand:
 
         # 4. Validate and warn about incompatible arguments
         self._validate_arguments()
+        ctx = ExecutionContext.get()
+        self.result.dry_run = ctx.output.dry_run or bool(
+            getattr(self.args, "workflow_dry_run", False)
+        )
 
         # A workflow preview must precede scraping and normal enhancement too.
         if getattr(self.args, "workflow_dry_run", False):
-            return 0 if self._run_workflows() else 1
+            if not self._run_workflows():
+                self.result.error = "Workflow preview failed"
+                return 1
+            return 0
 
         # 5. Route to appropriate converter
         logger.info(f"Routing to {self.source_info.type} converter...")
         result = self._route_to_scraper()
         if result != 0:
+            self.result.error = "Source conversion failed"
             return result
 
         # 6. Centralized enhancement (runs after converter, not inside each scraper)
-        ctx = ExecutionContext.get()
         # --dry-run must gate steps 6/7 too: enhancement makes real AI calls
         # (and rewrites any leftover SKILL.md from a prior run) and workflows
         # execute LLM stages — neither belongs in a preview.
+        install_to = getattr(self.args, "install_to", None)
         if ctx.output.dry_run:
+            if install_to:
+                from skill_seekers.cli.install_agent import get_agent_path
+
+                logger.info("Would install the skill under %s", get_agent_path(install_to))
             logger.info("Dry run — skipping enhancement and workflows.")
             return 0
+        skill_dir = self._resolve_skill_dir(ctx)
+        if (skill_dir / "SKILL.md").is_file():
+            self.result.skill_dir = str(skill_dir)
         if ctx.enhancement.enabled and ctx.enhancement.level > 0:
             enhanced = self._run_enhancement(ctx)
+            self.result.enhanced = enhanced
             if not enhanced and ctx.enhancement.mode == "api":
+                self.result.error = "API enhancement did not complete"
                 return 1
+            if not enhanced:
+                self.result.warnings.append("Local enhancement did not complete")
 
         # 7. Centralized workflows
         if not self._run_workflows():
+            self.result.error = "Workflow execution failed"
             return 1
 
         # 8. Optional structured index. This runs after enhancement and
         # workflows so indexed sections always reflect the final markdown.
         if ctx.output.index:
-            self._build_index(ctx)
+            self.result.index, warning = self._build_index(ctx)
+            if warning:
+                self.result.warnings.append(warning)
+        elif (skill_dir / "scripts/index.db").is_file() and (
+            skill_dir / "scripts/search.py"
+        ).is_file():
+            warning = (
+                "This build did not refresh the existing search index. "
+                "Use --index to rebuild it or use skill-seekers context to read the current files."
+            )
+            logger.warning(warning)
+            self.result.warnings.append(warning)
+
+        # Reuse the same destination and overwrite checks as install-agent.
+        # This is an explicit CLI operation, never inferred from --agent or a config.
+        if install_to:
+            from skill_seekers.cli.install_agent import (
+                get_agent_path,
+                get_skill_name,
+                install_to_agent,
+            )
+
+            installed, message = install_to_agent(skill_dir, install_to)
+            if not installed:
+                self.result.error = message
+                logger.error("%s", message)
+                return 1
+            self.result.installed_dir = str(get_agent_path(install_to) / get_skill_name(skill_dir))
+            logger.info("%s", message)
 
         return 0
 
     def _validate_arguments(self) -> None:
         """Validate arguments and warn about incompatible ones."""
+        if self.source_info is None:
+            raise RuntimeError("Source detection must precede argument validation")
+        if getattr(self.args, "preset", None) and self.source_info.type != "local":
+            warning = "--preset controls local directory analysis and is ignored for this source"
+            logger.warning(warning)
+            self.result.warnings.append(warning)
         # Get compatible arguments for this source type
         compatible = set(get_compatible_arguments(self.source_info.type))
         universal = get_universal_argument_names()
@@ -149,10 +236,12 @@ class CreateCommand:
 
             # Warn about incompatible argument
             if arg_name not in universal:
-                logger.warning(
+                warning = (
                     f"--{arg_name.replace('_', '-')} is not applicable for "
                     f"{self.source_info.type} sources and will be ignored"
                 )
+                logger.warning(warning)
+                self.result.warnings.append(warning)
 
     def _resolve_detection_input(self) -> str:
         """Resolve which input string to pass to SourceDetector.
@@ -174,6 +263,17 @@ class CreateCommand:
         html_path = getattr(self.args, "html_path", None)
         if html_path:
             return html_path
+        config_path = getattr(self.args, "config", None)
+        if config_path:
+            try:
+                config = json.loads(Path(config_path).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ValueError(f"Cannot read config {config_path}: {exc}") from exc
+            if isinstance(config, dict) and "sources" in config:
+                return config_path
+            if isinstance(config, dict) and config.get("base_url"):
+                return config["base_url"]
+            raise ValueError("Config file must contain 'sources' (unified) or 'base_url' (web)")
         raise ValueError(
             "No source provided. Pass a URL, path, or repo as the positional "
             "argument (e.g., 'skill-seekers create ./docs')."
@@ -215,6 +315,8 @@ class CreateCommand:
         Returns:
             Exit code from converter
         """
+        if self.source_info is None:
+            raise RuntimeError("A source must be detected before choosing a converter")
         source_type = self.source_info.type
         ctx = ExecutionContext.get()
 
@@ -226,6 +328,15 @@ class CreateCommand:
                 {
                     "config_path": self.source_info.parsed["config_path"],
                     "merge_mode": getattr(self.args, "merge_mode", None),
+                    "name": getattr(self.args, "name", None),
+                    "description": getattr(self.args, "description", None),
+                    # Forward analysis settings without handing the inner
+                    # runner the CLI workflow list a second time.
+                    "enhance_level": getattr(self.args, "enhance_level", None)
+                    if ctx.enhancement.enabled
+                    else 0,
+                    "agent": ctx.enhancement.agent,
+                    "agent_cmd": ctx.enhancement.agent_cmd,
                     # Same contract as every other source type: --output and
                     # --dry-run must reach the converter.
                     "output_dir": ctx.output.output_dir,
@@ -237,6 +348,14 @@ class CreateCommand:
             return converter.run(enhance_skill=False)
 
         config = self._build_config(source_type, ctx)
+        # Local analysis writes files (and may run AI) inside extract() itself.
+        if source_type == "local" and ctx.output.dry_run:
+            logger.info(
+                "Dry run — would analyze %s and write %s/SKILL.md",
+                config["directory"],
+                config["output_dir"],
+            )
+            return 0
         converter = get_converter(source_type, config)
         # Promote --skip-scrape onto the instance: SkillConverter.run() reads
         # the attribute (the same contract the MCP scraping tools use), not the
@@ -259,6 +378,10 @@ class CreateCommand:
         Returns:
             Config dict suitable for the converter's __init__.
         """
+        if self.source_info is None:
+            raise RuntimeError(
+                "A source must be detected before building a converter configuration"
+            )
         parsed = self.source_info.parsed
         name = ctx.output.name or self.source_info.suggested_name
 
@@ -277,6 +400,10 @@ class CreateCommand:
         }
 
         if source_type == "web":
+            # Let a configured description or the actual page titles describe
+            # the skill when the user did not supply a CLI description.
+            if not getattr(self.args, "description", None):
+                config.pop("description")
             url = parsed.get("url", parsed.get("base_url", self.source_info.raw_input))
             config.update(
                 {
@@ -336,29 +463,41 @@ class CreateCommand:
                 self._merge_json_config(config, config_path)
 
         elif source_type == "local":
+            from skill_seekers.cli.presets import ANALYZE_PRESETS
+
             directory = parsed.get("directory", self.source_info.raw_input)
+            preset = ANALYZE_PRESETS.get(getattr(self.args, "preset", None) or "")
+
+            def enabled(feature: str) -> bool:
+                # Explicit skips take precedence. Presets never select an
+                # AI provider or override the user's enhancement level.
+                if getattr(ctx.analysis, f"skip_{feature}"):
+                    return False
+                return preset is None or preset.features.get(feature, True)
+
             config.update(
                 {
                     "directory": directory,
-                    # Default a bare `create ./path` to deep analysis so it
-                    # actually extracts an API reference (matching the scraper's
-                    # own default and the scan-emitted config path). `surface`
-                    # only walks the file tree and produced an empty
-                    # code_analysis.json. An explicit --depth still wins.
-                    "depth": getattr(self.args, "depth", None) or "deep",
+                    "skip_scrape": ctx.scraping.skip_scrape,
+                    # A bare create still gets signatures. Explicit depth wins.
+                    "depth": getattr(self.args, "depth", None)
+                    or (preset.depth if preset else "deep"),
                     "output_dir": ctx.output.output_dir or f"output/{name}",
                     "languages": ctx.scraping.languages or None,
                     "file_patterns": ctx.analysis.file_patterns,
-                    "detect_patterns": not ctx.analysis.skip_patterns,
-                    "extract_test_examples": not ctx.analysis.skip_test_examples,
-                    "build_how_to_guides": not ctx.analysis.skip_how_to_guides,
-                    "extract_config_patterns": not ctx.analysis.skip_config_patterns,
-                    "build_api_reference": not ctx.analysis.skip_api_reference,
-                    "build_dependency_graph": not ctx.analysis.skip_dependency_graph,
-                    "extract_docs": not ctx.analysis.skip_docs,
+                    "detect_patterns": enabled("patterns"),
+                    "extract_test_examples": enabled("test_examples"),
+                    "build_how_to_guides": enabled("how_to_guides"),
+                    "extract_config_patterns": enabled("config_patterns"),
+                    "build_api_reference": enabled("api_reference"),
+                    "build_dependency_graph": enabled("dependency_graph"),
+                    "extract_docs": enabled("docs"),
                     "extract_comments": not ctx.analysis.no_comments,
                     "enhance_level": ctx.enhancement.level if ctx.enhancement.enabled else 0,
+                    "agent": ctx.enhancement.agent,
+                    "agent_cmd": ctx.enhancement.agent_cmd,
                     "skill_name": name,
+                    "skill_description": getattr(self.args, "description", None),
                     "doc_version": ctx.output.doc_version,
                 }
             )
@@ -523,21 +662,21 @@ class CreateCommand:
                 from skill_seekers.cli.adaptors import get_adaptor
                 from skill_seekers.cli.agent_client import PROVIDER_TARGET_MAP
 
-                api_key = ctx.enhancement.api_key or client.api_key
-                if api_key:
-                    target = PROVIDER_TARGET_MAP.get(client.provider or "", "claude")
-                    adaptor = get_adaptor(target)
-                    if adaptor.supports_enhancement():
-                        success = adaptor.enhance(Path(skill_dir), api_key)
-                        if success:
-                            logger.info("API enhancement complete! (%s)", adaptor.PLATFORM_NAME)
-                        else:
-                            logger.warning("API enhancement did not complete")
-                        return success
-                    else:
-                        logger.warning("%s does not support AI enhancement", adaptor.PLATFORM_NAME)
-                else:
+                target = PROVIDER_TARGET_MAP.get(client.provider or "", "claude")
+                adaptor = get_adaptor(target)
+                api_key = ctx.enhancement.api_key or client.api_key or ""
+                if not adaptor.supports_enhancement():
+                    logger.warning("%s does not support AI enhancement", adaptor.PLATFORM_NAME)
+                    return False
+                if not api_key and adaptor.requires_api_key():
                     logger.warning("No API key available for enhancement")
+                    return False
+                success = adaptor.enhance(Path(skill_dir), api_key)
+                if success:
+                    logger.info("API enhancement complete! (%s)", adaptor.PLATFORM_NAME)
+                else:
+                    logger.warning("API enhancement did not complete")
+                return success
             elif ctx.enhancement.mode == "api":
                 logger.error("API enhancement requires a configured provider key and SDK.")
             else:
@@ -599,11 +738,11 @@ class CreateCommand:
         )
         return Path(SkillConverter.resolve_skill_dir({"output_dir": ctx.output.output_dir}, name))
 
-    def _build_index(self, ctx: ExecutionContext) -> None:
+    def _build_index(self, ctx: ExecutionContext) -> tuple[dict | None, str | None]:
         """Build the opt-in, script-queryable index for a completed skill.
 
-        Like enhancement and workflows, a failure here is logged and does not
-        fail ``create``: SKILL.md and references/ are already complete.
+        Return the index details or a warning. Failure here leaves the
+        completed Markdown available for use.
         """
         from skill_seekers.cli.skill_indexer import index_skill
 
@@ -612,163 +751,26 @@ class CreateCommand:
             result = index_skill(skill_dir)
         except Exception as e:
             logger.warning(f"Search index build failed (skill is still complete): {e}")
-            return
-        if result.section_count:
-            logger.info(
-                "Built optional search index with %d sections: %s",
-                result.section_count,
-                result.index_path,
-            )
+            return None, f"Search index build failed: {e}"
+        if not result.section_count:
+            return None, "No indexable reference sections"
+        logger.info(
+            "Built optional search index with %d sections: %s",
+            result.section_count,
+            result.index_path,
+        )
+        return {
+            "path": str(result.index_path),
+            "sections": result.section_count,
+            "fts5": result.fts_enabled,
+        }, None
 
 
 def main() -> int:
-    """Entry point for create command.
+    """Run the standalone executable with the same parser as the main CLI."""
+    from skill_seekers.cli.main import main as cli_main
 
-    Returns:
-        Exit code (0 for success, non-zero for error)
-    """
-    import textwrap
-    from skill_seekers.cli.arguments.create import add_create_arguments
-
-    # Parse arguments
-    # Custom formatter to prevent line wrapping in epilog
-    class NoWrapFormatter(argparse.RawDescriptionHelpFormatter):
-        def _split_lines(self, text, width):
-            return text.splitlines()
-
-    parser = argparse.ArgumentParser(
-        prog="skill-seekers create",
-        description="Create skill from any source (auto-detects type)",
-        formatter_class=NoWrapFormatter,
-        epilog=textwrap.dedent("""\
-Examples:
-  Web:      skill-seekers create https://docs.react.dev/
-  GitHub:   skill-seekers create facebook/react -p standard
-  Local:    skill-seekers create ./my-project -p comprehensive
-  PDF:      skill-seekers create tutorial.pdf --ocr
-  DOCX:     skill-seekers create document.docx
-  EPUB:     skill-seekers create ebook.epub
-  Video:    skill-seekers create https://youtube.com/watch?v=...
-  Video:    skill-seekers create recording.mp4
-  Config:   skill-seekers create configs/react.json
-
-Source Auto-Detection:
-  URLs/domains -> web scraping
-  owner/repo -> GitHub analysis
-  ./path -> local codebase
-  file.pdf -> PDF extraction
-  file.docx -> Word document extraction
-  file.epub -> EPUB extraction
-  youtube.com/... -> Video transcript extraction
-  file.mp4 -> Video file extraction
-  file.json -> multi-source config
-
-Progressive Help (13 -> 120+ flags):
-  --help-web       Web scraping options
-  --help-github    GitHub repository options
-  --help-local     Local codebase analysis
-  --help-pdf       PDF extraction options
-  --help-epub      EPUB extraction options
-  --help-video     Video extraction options
-  --help-advanced  Rare/advanced options
-  --help-all       All options + compatibility
-
-Presets (NEW: Use -p shortcut):
-  -p quick              Fast (1-2 min, basic features)
-  -p standard           Balanced (5-10 min, recommended)
-  -p comprehensive      Full (20-60 min, all features)
-
-Common Workflows:
-  skill-seekers create <source> -p quick
-  skill-seekers create <source> -p standard --enhance-level 2
-  skill-seekers create <source> --chunk-for-rag
-        """),
-    )
-
-    # Add arguments in default mode (universal only)
-    add_create_arguments(parser, mode="default")
-
-    # Add hidden help mode flags (use underscore prefix to match CreateParser)
-    parser.add_argument("--help-web", action="store_true", help=argparse.SUPPRESS, dest="_help_web")
-    parser.add_argument(
-        "--help-github", action="store_true", help=argparse.SUPPRESS, dest="_help_github"
-    )
-    parser.add_argument(
-        "--help-local", action="store_true", help=argparse.SUPPRESS, dest="_help_local"
-    )
-    parser.add_argument("--help-pdf", action="store_true", help=argparse.SUPPRESS, dest="_help_pdf")
-    parser.add_argument(
-        "--help-word", action="store_true", help=argparse.SUPPRESS, dest="_help_word"
-    )
-    parser.add_argument(
-        "--help-epub", action="store_true", help=argparse.SUPPRESS, dest="_help_epub"
-    )
-    parser.add_argument(
-        "--help-video", action="store_true", help=argparse.SUPPRESS, dest="_help_video"
-    )
-    parser.add_argument(
-        "--help-config", action="store_true", help=argparse.SUPPRESS, dest="_help_config"
-    )
-    parser.add_argument(
-        "--help-advanced", action="store_true", help=argparse.SUPPRESS, dest="_help_advanced"
-    )
-    parser.add_argument("--help-all", action="store_true", help=argparse.SUPPRESS, dest="_help_all")
-
-    # Parse arguments
-    args = parser.parse_args()
-
-    # Handle source-specific help modes
-    _HELP_MODES = {
-        "_help_web": ("web", "Create skill from web documentation"),
-        "_help_github": ("github", "Create skill from GitHub repository"),
-        "_help_local": ("local", "Create skill from local codebase"),
-        "_help_pdf": ("pdf", "Create skill from PDF file"),
-        "_help_word": ("word", "Create skill from Word document (.docx)"),
-        "_help_epub": ("epub", "Create skill from EPUB e-book (.epub)"),
-        "_help_video": ("video", "Create skill from video (YouTube, Vimeo, local files)"),
-        "_help_config": ("config", "Create skill from multi-source config file (unified scraper)"),
-        "_help_advanced": ("advanced", "Create skill - advanced options"),
-        "_help_all": ("all", "Create skill - all options"),
-    }
-    for attr, (mode, description) in _HELP_MODES.items():
-        if getattr(args, attr, False):
-            help_parser = argparse.ArgumentParser(
-                prog="skill-seekers create",
-                description=description,
-                formatter_class=argparse.RawDescriptionHelpFormatter,
-            )
-            add_create_arguments(help_parser, mode=mode)
-            help_parser.print_help()
-            return 0
-
-    # Validate source provided (config file can serve as source)
-    if not args.source and not args.config:
-        parser.error("source is required (or use --config to specify a config file)")
-
-    # If config is provided but no source, peek at the JSON to route correctly
-    if not args.source and args.config:
-        import json
-
-        try:
-            with open(args.config) as f:
-                config_peek = json.load(f)
-            if "sources" in config_peek:
-                # Unified format → route to unified_scraper via config type detection
-                args.source = args.config
-            elif "base_url" in config_peek:
-                # Simple web config → route to doc_scraper by using the base_url
-                args.source = config_peek["base_url"]
-                # source will be detected as web URL; --config is already set
-            else:
-                parser.error("Config file must contain 'sources' (unified) or 'base_url' (web)")
-        except json.JSONDecodeError as e:
-            parser.error(f"Cannot parse config file as JSON: {e}")
-        except FileNotFoundError:
-            parser.error(f"Config file not found: {args.config}")
-
-    # Execute create command
-    command = CreateCommand(args)
-    return command.execute()
+    return cli_main(["create", *sys.argv[1:]])
 
 
 if __name__ == "__main__":

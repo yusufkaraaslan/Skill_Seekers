@@ -49,6 +49,11 @@ def _entry_for(ctx: HudContext, skill_id: str) -> dict[str, Any]:
 
 def _matches_skill(job: dict[str, Any], skill_dir: Path, name: str) -> bool:
     spec = job.get("spec") or {}
+    meta = job.get("meta") or {}
+    if meta.get("preview") or (spec.get("flags") or {}).get("dry_run"):
+        return False
+    if meta.get("skillId"):
+        return meta["skillId"] == registry.skill_id_for(skill_dir)
     candidates = [spec.get("skill_dir"), *(spec.get("skill_dirs") or [])]
     if any(c and Path(c).resolve() == skill_dir.resolve() for c in candidates):
         return True

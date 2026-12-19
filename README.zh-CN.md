@@ -12,11 +12,11 @@
 >
 > 仍可能存在不准确或不自然的表述，欢迎通过 [GitHub Issue #260](https://github.com/yusufkaraaslan/Skill_Seekers/issues/260) 反馈！
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
+[![Version](https://img.shields.io/github/v/release/yusufkaraaslan/Skill_Seekers)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
@@ -25,7 +25,7 @@
 
 <a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-**🧠 面向 AI 系统的数据层。** Skill Seekers 可以把文档站点、GitHub 仓库、PDF、视频、Notebook、Wiki 等 **18 种数据源** 转换成结构化知识资产，直接用于 AI Skills（Claude、Gemini、OpenAI）、RAG 流水线（LangChain、LlamaIndex、Pinecone）以及 AI 编程助手（Cursor、Windsurf、Cline）。准备一次，导出到 **22 个目标平台**。
+**🧠 面向 AI 系统的数据层。** Skill Seekers 可以把文档站点、GitHub 仓库、PDF、视频、Notebook、Wiki 等 **18 种数据源** 转换成结构化知识资产，直接用于 AI Skills（Claude、Gemini、OpenAI）、RAG 流水线（LangChain、LlamaIndex、Pinecone）以及 AI 编程助手（Cursor、Windsurf、Cline）。准备一次，导出到 **23 个目标平台**。
 
 ## 💛 赞助商
 
@@ -37,6 +37,19 @@
 
 ---
 
+## 本地开发者工作区（测试版）
+
+在项目目录中运行 `skill-seekers ui`。在新版界面中，输入网址或本地路径即可预览构建计划、跟踪任务进度并编辑 `SKILL.md`。
+
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+[http://127.0.0.1:8770](http://127.0.0.1:8770) · [从源码运行新版界面](docs/guides/WEB_UI.md#launch-the-workspace) · [更新日志](CHANGELOG.md)
+
+[![本地开发者工作区（测试版）](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
 ## 🚀 快速开始
 
 ```bash
@@ -44,13 +57,13 @@
 pip install skill-seekers
 
 # 2. 从任意数据源创建技能
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. 为你的 AI 平台打包
 skill-seekers package output/django --target claude
 ```
 
-现在你已经得到了 `output/django-claude.zip`，可以直接使用。
+现在你已经得到了 `output/django.zip`，可以直接使用。
 
 ```bash
 # 选择用于增强的其他 AI agent（默认：claude）
@@ -104,9 +117,9 @@ skill-seekers create --chat-export-path ./slack-export --name team-chat  # Slack
 
 ```bash
 pip install skill-seekers              # 核心：抓取、GitHub、PDF、打包
-pip install skill-seekers[all-llms]    # + 所有 LLM 平台
-pip install skill-seekers[mcp]         # + MCP 服务器
-pip install skill-seekers[all]         # 全部功能
+pip install "skill-seekers[all-llms]"    # + 所有 LLM 平台
+pip install "skill-seekers[mcp]"         # + MCP 服务器
+pip install "skill-seekers[all]"         # 全部功能
 ```
 
 **不确定该装哪些？** 运行安装向导：`skill-seekers-setup`
@@ -170,7 +183,7 @@ pip install skill-seekers[all]         # 全部功能
 | **向量数据库** | 预格式化、可直接 upsert 的数据 | Pinecone、Chroma、Weaviate、FAISS、Qdrant |
 | **AI 编程助手** | IDE 内 AI 自动读取的上下文文件 | Cursor、Windsurf、Cline、Continue.dev |
 
-### 导出目标（22 个）
+### 导出目标（23 个）
 
 ```bash
 skill-seekers package output/react --target claude      # → Claude Skill（ZIP + YAML）
@@ -179,7 +192,7 @@ skill-seekers package output/react --target llama-index # → LlamaIndex TextNod
 skill-seekers package output/react --target ibm-bob     # → IBM Bob 技能目录
 ```
 
-**LLM 平台（13 个）：** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `together` · `fireworks` · `markdown`
+**LLM 平台（16 个）：** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG 与向量（8 个）：** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **其他（2 个）：** `atlas` · `ibm-bob`
 
@@ -187,11 +200,9 @@ skill-seekers package output/react --target ibm-bob     # → IBM Bob 技能目�
 
 ### 为什么值得用
 
-- ⚡ **效率提升 99%** —— 从数天的人工数据准备缩短到 15–45 分钟
-- 🎯 **真正可用的技能质量** —— 500+ 行的 `SKILL.md` 文件，包含示例、模式与指南
 - 📊 **开箱即用的 RAG 分块** —— 智能分块保留代码块与上下文
 - 🔄 **多源融合** —— 把文档 + GitHub + PDF + 视频合并为一份知识资产
-- 🌐 **一次准备，通吃所有目标** —— 无需重新抓取即可导出到 22 个目标平台
+- 🌐 **一次准备，通吃所有目标** —— 无需重新抓取即可导出到 23 个目标平台
 - ✅ **实战验证** —— 3,900+ 测试、68 个工作流预设，可用于生产环境
 
 ---
@@ -263,7 +274,7 @@ Skill Seekers 自带一个 MCP 服务器，支持 Claude Code、Cursor、Windsur
 python -m skill_seekers.mcp.server_fastmcp
 
 # HTTP 模式（Cursor、Windsurf、IntelliJ）
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
+python -m skill_seekers.mcp.server_fastmcp --http --port 8765
 ```
 
 然后直接对你的助手说：*“打包并上传 React 技能。”*
@@ -274,17 +285,18 @@ python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
 
 ## 🤖 安装到 AI agent
 
-技能可自动安装到 **19 个 AI 编程 agent**：
+用 `--agent` 选择目标智能体，安装前可用 `--dry-run` 查看目标目录。
 
 ```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # 所有检测到的 agent
-skill-seekers install-agent output/react/ --agent cursor --dry-run
+skill-seekers install-agent output/django --agent codex --dry-run
+skill-seekers install-agent output/django --agent codex
+skill-seekers install-agent output/django --agent cursor
 ```
 
 | Agent | 路径 | 作用范围 |
 |-------|------|-------|
 | Claude Code | `~/.claude/skills/` | 全局 |
+| Codex | `.agents/skills/` | 项目 |
 | Cursor | `.cursor/skills/` | 项目 |
 | VS Code / Copilot | `.github/skills/` | 项目 |
 | Amp | `~/.amp/skills/` | 全局 |
@@ -346,7 +358,7 @@ graph LR
 |--------|---------|
 | **CLICore** | Git 风格的命令分发器、数据源自动检测 |
 | **Scrapers** | 基于共享构建层的 18 种数据源提取器 |
-| **Adaptors** | 统一 `SkillAdaptor` 抽象基类背后的 22 种输出平台格式 |
+| **Adaptors** | 统一 `SkillAdaptor` 抽象基类背后的 23 种输出平台格式 |
 | **Analysis** | C3.x 代码库分析流水线、10 种 GoF 模式检测器 |
 | **Enhancement** | 通过单一 `AgentClient` 传输通道进行 AI 增强 |
 | **Packaging** | 打包、上传与安装技能 |
@@ -354,19 +366,6 @@ graph LR
 | **Sync** | 文档变更检测与通知 |
 
 → [UML 架构](docs/UML_ARCHITECTURE.md) · [API 参考](docs/reference/API_REFERENCE.md) · [技能架构](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 v3.9.0 新特性
-
-- **针对破损标记的 HTML 解析器兜底**（#96）—— 严重畸形的页面不再被抓取成空内容；格式良好的页面输出保持字节级一致。
-- **瞬时故障重试** —— 文档抓取器（#97）与 MCP `fetch_config`（#92）现在会以退避策略重试连接抖动和 5xx；4xx 仍然快速失败。
-- **Whisper 转写兜底**（#420）—— 没有字幕的本地视频终于能得到真正的文字稿。
-- **MiniMax 图像 OCR + 注册表驱动的多模态提供方**（#423）—— 各提供方自行声明传输协议与图像能力；中国区签发的 key 可以对接正确的端点。
-- **更省 token 的 GitHub issue 默认值**（#169）—— GitHub 技能默认不再打包完整的已关闭 issue 历史。
-- **三个服务器统一采用环境变量驱动的 CORS**（#422、#424）—— 不再出现通配来源搭配凭据的情况。
-
-完整变更历史：**[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 

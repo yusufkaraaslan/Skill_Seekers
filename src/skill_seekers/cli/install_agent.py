@@ -24,18 +24,21 @@ Examples:
 """
 
 import re
+import shlex
 import shutil
 import sys
 from difflib import get_close_matches
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-import yaml
+from skill_seekers.cli.skill_markdown import read_frontmatter
 
 # Agent installation paths
 # Global paths (install to home directory): Use ~/.{agent}/skills/
 # Project paths (install to current directory): Use .{agent}/skills/
 AGENT_PATHS = {
     "claude": "~/.claude/skills/",  # Global (home)
+    "codex": ".agents/skills/",  # Project-relative
     "cursor": ".cursor/skills/",  # Project-relative
     "vscode": ".github/skills/",  # Project-relative
     "copilot": ".github/skills/",  # Same as VSCode
@@ -112,19 +115,10 @@ def get_skill_name(skill_dir: Path) -> str:
     installation destinations.
     """
     try:
-        lines = (skill_dir / "SKILL.md").read_text(encoding="utf-8-sig").splitlines()
+        content = (skill_dir / "SKILL.md").read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
         return skill_dir.name
-    if not lines or lines[0].rstrip() != "---":
-        return skill_dir.name
-    end = next((i for i in range(1, len(lines)) if lines[i].rstrip() == "---"), None)
-    if end is None:
-        return skill_dir.name
-    try:
-        metadata = yaml.safe_load("\n".join(lines[1:end]))
-    except yaml.YAMLError:
-        return skill_dir.name
-    name = metadata.get("name") if isinstance(metadata, dict) else None
+    name = read_frontmatter(content).get("name")
     if (
         isinstance(name, str)
         and name
@@ -200,7 +194,7 @@ def validate_skill_directory(skill_dir: Path) -> tuple[bool, str | None]:
         return False, f"Path is not a directory: {skill_dir}"
 
     skill_md = skill_dir / "SKILL.md"
-    if not skill_md.exists():
+    if not skill_md.is_file():
         return False, f"SKILL.md not found in {skill_dir}"
 
     return True, None
@@ -249,6 +243,8 @@ def install_to_agent(
     target_path = agent_base_path / skill_name
     if target_path.is_symlink():
         return False, f"❌ Unsafe installation destination: {target_path}"
+    if target_path.exists() and not target_path.is_dir():
+        return False, f"❌ Installation destination is not a directory: {target_path}"
     resolved_target = target_path.resolve()
     if resolved_target.parent != agent_base_path.resolve():
         return False, f"❌ Unsafe installation destination: {target_path}"
@@ -259,18 +255,13 @@ def install_to_agent(
     ):
         return False, f"❌ Source and destination overlap: {skill_dir} → {target_path}"
 
-    # Check if already exists
+    retry = shlex.join(["skill-seekers", "install-agent", str(skill_dir), "--agent", agent_name])
     if target_path.exists() and not force:
-        error_msg = "❌ Skill already installed\n\n"
-        error_msg += f"Location: {target_path}\n\n"
-        error_msg += "Options:\n"
-        error_msg += f"  1. Overwrite: skill-seekers install-agent {skill_dir} --agent {agent_name} --force\n"
-        error_msg += f"  2. Remove:    rm -rf {target_path}\n"
-        error_msg += (
-            "  3. Choose a different name in SKILL.md frontmatter "
-            "(or rename the source directory when no valid name is set)."
+        return False, (
+            f"❌ Skill already installed at {target_path}\n"
+            "Choose a different name in the SKILL.md frontmatter or review the existing copy. "
+            f"To replace it explicitly, run\n  {retry} --force"
         )
-        return False, error_msg
 
     # Dry run mode - just preview
     if dry_run:
@@ -302,20 +293,10 @@ def install_to_agent(
 
         msg += f"\nTotal size: {total_size / 1024:.1f} KB\n\n"
         msg += "To actually install, run:\n"
-        msg += f"  skill-seekers install-agent {skill_dir} --agent {agent_name}"
+        msg += f"  {retry}"
 
         return True, msg
 
-    # Create parent directories if needed
-    try:
-        agent_base_path.mkdir(parents=True, exist_ok=True)
-    except PermissionError:
-        return (
-            False,
-            f"❌ Permission denied: {agent_base_path}\n\nTry: sudo mkdir -p {agent_base_path} && sudo chown -R $USER {agent_base_path}",
-        )
-
-    # Copy skill directory
     def ignore_files(_directory, files):
         """Filter function for shutil.copytree to exclude unwanted files."""
         ignored = []
@@ -332,12 +313,30 @@ def install_to_agent(
         return ignored
 
     try:
-        # Remove existing if force mode
-        if target_path.exists() and force:
-            shutil.rmtree(target_path)
-
-        # Copy directory
-        shutil.copytree(skill_dir, target_path, ignore=ignore_files)
+        agent_base_path.mkdir(parents=True, exist_ok=True)
+        # A failed copy must not expose a half-installed skill or erase a
+        # previously working copy. Stage on the destination filesystem.
+        with TemporaryDirectory(dir=agent_base_path, prefix=".skill-seekers-") as temp:
+            staged = Path(temp) / "skill"
+            shutil.copytree(skill_dir, staged, ignore=ignore_files)
+            if target_path.exists() and force:
+                # Keep the previous copy outside the temporary folder so even
+                # a failure to restore its name leaves a recoverable directory.
+                previous = Path(f"{temp}-previous")
+                target_path.rename(previous)
+                try:
+                    staged.rename(target_path)
+                except OSError as exc:
+                    try:
+                        previous.rename(target_path)
+                    except OSError as restore_error:
+                        raise OSError(
+                            f"{exc}. The previous installation is preserved at {previous}"
+                        ) from restore_error
+                    raise
+                shutil.rmtree(previous)
+            else:
+                staged.rename(target_path)
 
         # Success message
         msg = "✅ Installation complete!\n\n"
@@ -347,6 +346,8 @@ def install_to_agent(
         # Agent-specific restart instructions
         if agent_name.lower() == "claude":
             msg += "Restart Claude Code to load the new skill."
+        elif agent_name.lower() == "codex":
+            msg += f"Use ${skill_name} in Codex from this project, or find it in /skills."
         elif agent_name.lower() == "cursor":
             msg += "Restart Cursor to load the new skill."
         elif agent_name.lower() in ["vscode", "copilot"]:
@@ -358,13 +359,13 @@ def install_to_agent(
 
         return True, msg
 
-    except PermissionError as e:
-        return (
-            False,
-            f"❌ Permission denied: {e}\n\nTry: sudo mkdir -p {agent_base_path} && sudo chown -R $USER {agent_base_path}",
+    except OSError as exc:
+        return False, (
+            f"❌ Could not install to {target_path} ({exc}).\n"
+            f"The built skill is available at {skill_dir}.\n"
+            "From this project in a terminal with write access, retry just the installation.\n"
+            f"  {retry}"
         )
-    except Exception as e:
-        return False, f"❌ Installation failed: {e}"
 
 
 def install_to_all_agents(
@@ -437,8 +438,8 @@ def main(args=None) -> int:
                 installed_count += 1
             else:
                 # Check if it's a permission error or skip
-                if "Permission denied" in message:
-                    print(f"⏳ Installing to {agent_name}...   ❌ Permission denied")
+                if "Could not install" in message:
+                    print(message)
                     failed_count += 1
                 elif "does not exist" in message or "SKILL.md not found" in message:
                     # Validation error - only show once
@@ -455,16 +456,12 @@ def main(args=None) -> int:
         else:
             print(f"   ✅ Installed: {installed_count} agents")
         if failed_count > 0:
-            print(f"   ❌ Failed:    {failed_count} agent(s) (permission denied)")
+            print(f"   ❌ Failed:    {failed_count} agent(s)")
         if skipped_count > 0:
             print(f"   ⚠️  Skipped:  {skipped_count} agent(s) (not installed)")
 
         if not args.dry_run:
             print("\nRestart your agents to load the skill.")
-
-        if failed_count > 0:
-            print("\nFix permission errors:")
-            print("   sudo mkdir -p ~/.amp && sudo chown -R $USER ~/.amp")
 
         return EXIT_SUCCESS if installed_count > 0 else EXIT_ERROR
 

@@ -638,6 +638,11 @@ class LanguageDetector:
                 if css_lang:
                     return css_lang, 1.0
 
+        # Interactive Python transcripts mix source and results. Marking
+        # the whole transcript as runnable code can lead to invalid examples.
+        if code.lstrip().startswith(">>> "):
+            return "pycon", 0.95
+
         # Tier 2: Pattern matching
         return self.detect_from_code(code)
 

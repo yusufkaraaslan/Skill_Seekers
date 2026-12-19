@@ -19,6 +19,10 @@ import re
 import shutil
 from pathlib import Path
 
+import yaml
+
+from skill_seekers.cli.skill_markdown import frontmatter, reference_link, split_frontmatter
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -39,6 +43,7 @@ class UnifiedSkillBuilder:
     # (documentation / github / pdf). Shared by SKILL.md synthesis and
     # reference generation so the two cannot disagree about what exists.
     _EXTRA_SOURCE_TYPES = (
+        "local",
         "word",
         "epub",
         "video",
@@ -87,7 +92,11 @@ class UnifiedSkillBuilder:
             cache_dir: Optional cache directory for intermediate files
         """
         self.config = config
-        self.scraped_data = scraped_data
+        # Older callers supplied one source dictionary per type.
+        self.scraped_data = {
+            kind: [sources] if isinstance(sources, dict) else sources
+            for kind, sources in scraped_data.items()
+        }
         self.merged_data = merged_data
         self.conflicts = conflicts or []
         self.cache_dir = cache_dir
@@ -138,13 +147,22 @@ class UnifiedSkillBuilder:
         # historical {name}_docs cache path; multiple docs sources use
         # {name}_docs_{idx}_{slug}.
         docs_sources = []
-        docs_dirs = [sources_dir / f"{self.name}_docs"]
-        docs_dirs.extend(sorted(sources_dir.glob(f"{self.name}_docs_*")))
+        docs_dirs = [
+            Path(source["refs_dir"]).parent
+            for source in self.scraped_data.get("documentation", [])
+            if source.get("refs_dir")
+        ]
+        if not docs_dirs and not self.scraped_data:
+            # Legacy builds can supply only the cache directory.
+            docs_dirs = [sources_dir / f"{self.name}_docs"]
+            docs_dirs.extend(sorted(sources_dir.glob(f"{self.name}_docs_*")))
         for docs_dir in docs_dirs:
             docs_skill_path = docs_dir / "SKILL.md"
             if docs_skill_path.exists():
                 try:
-                    content = docs_skill_path.read_text(encoding="utf-8")
+                    content = self._relink_sub_skill_references(
+                        docs_skill_path.read_text(encoding="utf-8"), docs_dir, namespaces
+                    )
                     docs_sources.append(content)
                     logger.debug(
                         f"Loaded documentation SKILL.md from {docs_dir.name} ({len(content)} chars)"
@@ -199,6 +217,29 @@ class UnifiedSkillBuilder:
         # Load additional source types using generic glob pattern
         # Each source type uses: {name}_{type}_{idx}_*/ or {name}_{type}_*/
         for source_type in self._EXTRA_SOURCE_TYPES:
+            if source_type == "local":
+                # Local analysis stores SKILL.md and references in separate
+                # cache trees. Both fresh and cached runs supply the text.
+                local_sources = self.scraped_data.get("local", [])
+                local_sections = []
+                for i, source in enumerate(local_sources, 1):
+                    if not source.get("skill_md") or not source.get("refs_dir"):
+                        continue
+                    content = self._relink_sub_skill_references(
+                        source["skill_md"], Path(source["refs_dir"]).parent, namespaces
+                    )
+                    if len(local_sources) > 1:
+                        # The generic merger keys sections by heading. Give
+                        # same-named guides from different roots distinct keys.
+                        label = source.get("name", "Local")
+                        content = "\n\n".join(
+                            f"## {i}. {label} — {heading}\n\n{text}"
+                            for heading, text in self._parse_skill_md_sections(content).items()
+                        )
+                    local_sections.append(content)
+                if local_sections:
+                    skill_mds["local"] = "\n\n".join(local_sections)
+                continue
             type_sources = []
             for type_dir in sources_dir.glob(f"{self.name}_{source_type}_*"):
                 type_skill_path = type_dir / "SKILL.md"
@@ -290,14 +331,17 @@ class UnifiedSkillBuilder:
         tree always agree.
         """
         mapping: dict[str, tuple[str, str]] = {}
-        for source_type in ("pdf", *self._EXTRA_SOURCE_TYPES):
+        for source_type in ("documentation", "pdf", *self._EXTRA_SOURCE_TYPES):
             for position, source_data in enumerate(self.scraped_data.get(source_type, [])):
                 refs_dir = source_data.get("refs_dir")
                 if not refs_dir:
                     continue
-                _source_id, namespace = self._reference_namespace(
-                    source_type, source_data, position
-                )
+                if source_type == "documentation":
+                    namespace = source_data.get("source_id", f"source_{position}")
+                else:
+                    _source_id, namespace = self._reference_namespace(
+                        source_type, source_data, position
+                    )
                 key = os.path.normpath(os.path.abspath(os.path.dirname(refs_dir)))
                 mapping[key] = (source_type, namespace)
         return mapping
@@ -317,8 +361,10 @@ class UnifiedSkillBuilder:
         if key not in namespaces:
             return content
         source_type, namespace = namespaces[key]
-        prefix = f"references/{source_type}/{namespace}/references/"
-        return re.sub(r"(?<![\w/.\-])references/", prefix, content)
+        prefix = f"references/{source_type}/{namespace}/"
+        if source_type != "documentation":
+            prefix += "references/"
+        return re.sub(r"(?<![\w/.\-])references/", lambda _: prefix, content)
 
     def _synthesize_docs_github(self, skill_mds: dict[str, str]) -> str:
         """Synthesize documentation + GitHub sources with weighted merge.
@@ -345,22 +391,15 @@ class UnifiedSkillBuilder:
         # Extract GitHub metadata from full content
         _github_full = skill_mds.get("github", "")
 
-        # Start with YAML frontmatter
-        skill_name = self.name.lower().replace("_", "-").replace(" ", "-")[:64]
-        desc = self.description[:1024] if len(self.description) > 1024 else self.description
-
         sources = self.config.get("sources", [])
         doc_src = next((s for s in sources if s.get("type") == "documentation"), None)
         gh_src = next((s for s in sources if s.get("type") == "github"), None)
         doc_url = doc_src.get("base_url", "N/A") if doc_src else "N/A"
         gh_repo = gh_src.get("repo", "N/A") if gh_src else "N/A"
 
-        content = f"""---
-name: {skill_name}
-description: {desc}
----
-
-# {self.name.title()}
+        content = (
+            frontmatter(self.name, self.description)
+            + f"""# {self.name.title()}
 
 {self.description}
 
@@ -372,6 +411,7 @@ This skill synthesizes knowledge from multiple sources:
 - ✅ **GitHub Repository**: {gh_repo}
 
 """
+        )
 
         # Add GitHub Description and Metadata if present
         if "Description" in github_sections:
@@ -412,6 +452,8 @@ This skill synthesizes knowledge from multiple sources:
         if "Quick Reference" in docs_sections:
             content += "**From Documentation:**\n\n"
             content += docs_sections["Quick Reference"] + "\n\n"
+        if "Reference Files" in docs_sections:
+            content += docs_sections["Reference Files"] + "\n\n"
 
         if "Quick Reference" in github_sections:
             # Include GitHub's Quick Reference (contains design patterns summary)
@@ -440,9 +482,10 @@ This skill synthesizes knowledge from multiple sources:
             content += "**From Repository:**\n\n"
             content += github_sections["Usage Examples"] + "\n\n"
 
-        if "Example Code Patterns" in docs_sections:
-            content += "**From Documentation:**\n\n"
-            content += docs_sections["Example Code Patterns"] + "\n\n"
+        for section in ("High-Signal Examples", "Example Code Patterns"):
+            if section in docs_sections:
+                content += "**From Documentation:**\n\n"
+                content += docs_sections[section] + "\n\n"
 
         # API Reference: Include from both sources
         if "API Reference" in docs_sections or "API Reference" in github_sections:
@@ -615,9 +658,11 @@ This skill synthesizes knowledge from multiple sources:
 
         # Generic merge for additional source types not covered by pairwise methods
         if not content and skill_mds:
-            # At least one source SKILL.md exists but not docs/github/pdf
-            logger.info(f"Generic merge for source types: {list(skill_mds.keys())}")
-            content = self._generic_merge(skill_mds)
+            if set(skill_mds) == {"local"} and len(self.scraped_data["local"]) == 1:
+                content = skill_mds["local"]
+            else:
+                logger.info(f"Generic merge for source types: {list(skill_mds.keys())}")
+                content = self._generic_merge(skill_mds)
         elif content and len(skill_mds) > (int(has_docs) + int(has_github) + int(has_pdf)):
             # Pairwise synthesis handled the core types; append additional sources
             extra_types = set(skill_mds.keys()) - {"documentation", "github", "pdf"}
@@ -646,32 +691,19 @@ This skill synthesizes knowledge from multiple sources:
         (e.g., 'primetween-github-0-kyrylokuzyk-primetween'). This replaces
         the name and description with the canonical values from the config.
         """
-        if not content.startswith("---"):
+        header, body = split_frontmatter(content)
+        if header is None:
             return content
 
-        end = content.find("---", 3)
-        if end == -1:
-            return content
-
-        frontmatter = content[3:end]
-        body = content[end + 3 :]
-
-        canonical_name = self.name.lower().replace("_", "-").replace(" ", "-")[:64]
-        frontmatter = re.sub(
-            r"^name:.*$", f"name: {canonical_name}", frontmatter, count=1, flags=re.MULTILINE
-        )
-
-        # Handle both single-line and multiline YAML description values
-        desc = self.description[:1024] if len(self.description) > 1024 else self.description
-        frontmatter = re.sub(
-            r"^description:.*(?:\n[ \t]+.*)*$",
-            f"description: {desc}",
-            frontmatter,
-            count=1,
-            flags=re.MULTILINE,
-        )
-
-        return f"---{frontmatter}---{body}"
+        # Keep any source metadata. Old generated headers may have an
+        # unquoted description containing a colon, which is invalid YAML.
+        try:
+            fields = yaml.load(header, Loader=yaml.BaseLoader)
+        except yaml.YAMLError:
+            fields = {}
+        extra = fields if isinstance(fields, dict) else {}
+        canonical = frontmatter(self.name, self.description, extra=extra)
+        return canonical + body.lstrip("\n")
 
     def _synthesize_docs_pdf(self, skill_mds: dict[str, str]) -> str:
         """Synthesize documentation + PDF sources.
@@ -802,9 +834,6 @@ This skill synthesizes knowledge from multiple sources:
         Returns:
             Merged SKILL.md content string
         """
-        skill_name = self.name.lower().replace("_", "-").replace(" ", "-")[:64]
-        desc = self.description[:1024] if len(self.description) > 1024 else self.description
-
         # Parse all source SKILL.md files into sections
         all_sections: dict[str, dict[str, str]] = {}
         for source_type, content in skill_mds.items():
@@ -821,10 +850,7 @@ This skill synthesizes knowledge from multiple sources:
         # Build merged content
         source_labels = ", ".join(self._SOURCE_LABELS.get(t, t.title()) for t in skill_mds)
         lines = [
-            "---",
-            f"name: {skill_name}",
-            f"description: {desc}",
-            "---",
+            frontmatter(self.name, self.description).rstrip(),
             "",
             f"# {self.name.replace('_', ' ').title()}",
             "",
@@ -890,10 +916,13 @@ This skill synthesizes knowledge from multiple sources:
         """
         lines = base_content.split("\n")
 
-        # Find the final separator (---) or end of file
+        # Only a generated footer is an insertion point. A compact skill
+        # can have no separator after its closing YAML delimiter.
         insertion_index = len(lines)
         for i in range(len(lines) - 1, -1, -1):
-            if lines[i].strip() == "---":
+            if lines[i] == "---" and "\n".join(lines[i + 1 :]).lstrip().startswith(
+                ("*Generated by", "*Synthesized from")
+            ):
                 insertion_index = i
                 break
 
@@ -923,15 +952,9 @@ This skill synthesizes knowledge from multiple sources:
 
         Used when no source SKILL.md files are available.
         """
-        skill_name = self.name.lower().replace("_", "-").replace(" ", "-")[:64]
-        desc = self.description[:1024] if len(self.description) > 1024 else self.description
-
-        content = f"""---
-name: {skill_name}
-description: {desc}
----
-
-# {self.name.title()}
+        content = (
+            frontmatter(self.name, self.description)
+            + f"""# {self.name.title()}
 
 {self.description}
 
@@ -940,6 +963,7 @@ description: {desc}
 This skill combines knowledge from multiple sources:
 
 """
+        )
 
         # Source type display keys: type -> (label, primary_key, extra_keys)
         _source_detail_map = {
@@ -1380,7 +1404,7 @@ This skill combines knowledge from multiple sources:
                 if copied_references:
                     for relative_path in copied_references:
                         filename = os.path.basename(relative_path)
-                        f.write(f"- [{filename}]({relative_path})\n")
+                        f.write(f"- {reference_link(filename, relative_path)}\n")
                 else:
                     f.write("No readable reference files available.\n")
                 f.write("\n")

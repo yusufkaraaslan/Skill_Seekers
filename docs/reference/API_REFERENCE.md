@@ -333,9 +333,9 @@ from skill_seekers.cli.adaptors import get_adaptor, ADAPTORS
 # get_adaptor(platform: str, config: dict = None) -> SkillAdaptor
 print(sorted(ADAPTORS))
 # ['atlas', 'chroma', 'claude', 'deepseek', 'faiss', 'fireworks', 'gemini',
-#  'haystack', 'ibm-bob', 'kimi', 'langchain', 'llama-index', 'markdown',
+#  'haystack', 'ibm-bob', 'kimi', 'langchain', 'litellm', 'llama-index', 'markdown',
 #  'minimax', 'openai', 'opencode', 'openrouter', 'pinecone', 'qdrant',
-#  'qwen', 'requesty', 'together', 'weaviate']
+#  'qwen', 'requesty', 'teamorouter', 'straitly', 'together', 'weaviate']
 
 adaptor = get_adaptor("claude")
 

@@ -16,6 +16,28 @@ from .base import SkillAdaptor, SkillMetadata
 from skill_seekers.cli.arguments.common import DEFAULT_CHUNK_TOKENS, DEFAULT_CHUNK_OVERLAP_TOKENS
 
 
+def _safe_extract_tar(tar: tarfile.TarFile, dest: Path) -> None:
+    """Extract a skill package without letting it write or link outside ``dest``.
+
+    Skill packages only contain regular files and directories, so links and
+    special files are rejected outright. That also keeps a symlinked
+    ``system_instructions.md`` or reference file from pointing ``upload()``
+    at a file outside the package.
+    """
+    dest = dest.resolve()
+    members = tar.getmembers()
+    for member in members:
+        if not (member.isfile() or member.isdir()):
+            raise ValueError(f"Unsafe entry in skill package: {member.name} is not a regular file")
+        target = (dest / member.name).resolve()
+        if target != dest and dest not in target.parents:
+            raise ValueError(f"Unsafe entry in skill package: {member.name} is outside the package")
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(dest, members=members, filter="data")
+    else:  # Python releases without PEP 706; members were validated above
+        tar.extractall(dest, members=members)  # noqa: S202
+
+
 class GeminiAdaptor(SkillAdaptor):
     """
     Google Gemini platform adaptor.
@@ -126,20 +148,28 @@ See the references directory for complete documentation with examples and best p
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Create tar.gz file
-        with tarfile.open(output_path, "w:gz") as tar:
-            # Add SKILL.md as system_instructions.md
-            skill_md = skill_dir / "SKILL.md"
-            if skill_md.exists():
-                tar.add(skill_md, arcname="system_instructions.md")
+        # Check all inputs before opening an existing output file for replacement.
+        # Extractors reject links. Store separate regular entries for hard-linked files.
+        instructions = skill_dir / "SKILL.md"
+        refs_dir = skill_dir / "references"
+        if instructions.is_symlink() or refs_dir.is_symlink():
+            raise ValueError("Gemini expects regular skill files. Replace symbolic links first.")
+        files = [instructions] if instructions.is_file() else []
+        if refs_dir.is_dir():
+            for path in sorted(refs_dir.rglob("*")):
+                if path.is_symlink():
+                    raise ValueError(f"Gemini cannot package symbolic links: {path}")
+                if path.is_file() and not path.name.startswith("."):
+                    files.append(path)
 
-            # Add references directory (if exists)
-            refs_dir = skill_dir / "references"
-            if refs_dir.exists():
-                for ref_file in refs_dir.rglob("*"):
-                    if ref_file.is_file() and not ref_file.name.startswith("."):
-                        arcname = ref_file.relative_to(skill_dir)
-                        tar.add(ref_file, arcname=str(arcname))
+        with tarfile.open(output_path, "w:gz", dereference=True) as tar:
+            for path in files:
+                name = (
+                    "system_instructions.md"
+                    if path == instructions
+                    else str(path.relative_to(skill_dir))
+                )
+                tar.add(path, arcname=name, recursive=False)
 
             # Create and add metadata file
             metadata = {
@@ -214,7 +244,7 @@ See the references directory for complete documentation with examples and best p
             with tempfile.TemporaryDirectory() as temp_dir:
                 # Extract archive
                 with tarfile.open(package_path, "r:gz") as tar:
-                    tar.extractall(temp_dir)
+                    _safe_extract_tar(tar, Path(temp_dir))
 
                 temp_path = Path(temp_dir)
 

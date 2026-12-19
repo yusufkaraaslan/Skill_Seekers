@@ -37,6 +37,7 @@ Run with: pytest tests/test_install_skill.py tests/test_install_skill_e2e.py -v
 """
 
 import json
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -173,7 +174,9 @@ class TestInstallSkillE2E:
             # Mock package_skill to return success
             zip_path = str(tmp_path / "output" / "test-e2e.zip")
             mock_package.return_value = [
-                TextContent(type="text", text=f"✅ Package complete\n\nSaved to: {zip_path}")
+                TextContent(
+                    type="text", text=json.dumps({"ok": True, "package_path": str(zip_path)})
+                )
             ]
 
             # Run the tool
@@ -226,14 +229,14 @@ class TestInstallSkillE2E:
             patch("builtins.open", create=True) as mock_file_open,
             patch("os.environ.get") as mock_env,
         ):
-            # Mock fetch_config to return success
-            config_path = str(tmp_path / "configs" / "react.json")
-            mock_fetch.return_value = [
-                TextContent(
-                    type="text",
-                    text=f"✅ Config fetched successfully\n\nConfig saved to: {config_path}",
+
+            async def download(args):
+                (Path(args["destination"]) / "react.json").write_text(
+                    '{"name":"react"}', encoding="utf-8"
                 )
-            ]
+                return [TextContent(type="text", text="Downloaded successfully")]
+
+            mock_fetch.side_effect = download
 
             # Mock config file read
             mock_config = MagicMock()
@@ -254,7 +257,9 @@ class TestInstallSkillE2E:
             # Mock package
             zip_path = str(tmp_path / "output" / "react.zip")
             mock_package.return_value = [
-                TextContent(type="text", text=f"✅ Package complete\n\nSaved to: {zip_path}")
+                TextContent(
+                    type="text", text=json.dumps({"ok": True, "package_path": str(zip_path)})
+                )
             ]
 
             # Mock env (no API key - should skip upload)
@@ -265,6 +270,7 @@ class TestInstallSkillE2E:
                 {
                     "config_name": "react",
                     "destination": str(tmp_path / "output"),
+                    "target": "claude",
                     "auto_upload": True,  # Would upload if key present
                     "unlimited": False,
                     "dry_run": False,
@@ -459,7 +465,7 @@ class TestInstallSkillCLI_E2E:
 
         zip_path = str(tmp_path / "output" / "test-cli-e2e.zip")
         mock_package.return_value = [
-            TextContent(type="text", text=f"✅ Package complete\n\nSaved to: {zip_path}")
+            TextContent(type="text", text=json.dumps({"ok": True, "package_path": str(zip_path)}))
         ]
 
         # Call the tool directly
@@ -598,6 +604,7 @@ class TestInstallSkillE2E_RealFiles:
             result = await install_skill_tool(
                 {
                     "config_path": real_test_config,
+                    "target": "markdown",
                     "destination": str(tmp_path / "output"),
                     "auto_upload": False,  # Skip upload even with key
                     "unlimited": False,
@@ -607,22 +614,13 @@ class TestInstallSkillE2E_RealFiles:
 
             output = result[0].text
 
-            # Verify workflow completed
-            assert "WORKFLOW COMPLETE" in output or "✅" in output
-
-            # Verify enhancement was called
-            assert mock_enhance.called
-
-            # Verify workflow succeeded
-            # We know scraping was real because we didn't mock scrape_docs_tool
-            # Just check that workflow completed
-            assert "WORKFLOW COMPLETE" in output or "✅" in output
-
-            # The output directory should exist (created by scraping)
-            _output_dir = tmp_path / "output"
-            # Note: Directory existence is not guaranteed in all cases (mocked package might not create files)
-            # So we mainly verify the workflow logic worked
-            assert "Enhancement complete" in output
+            assert "WORKFLOW COMPLETE" in output, output
+            mock_enhance.assert_called_once()
+            mock_upload.assert_not_called()
+            assert (tmp_path / "output/test-real-e2e/SKILL.md").is_file()
+            package = tmp_path / "output/test-real-e2e-markdown.zip"
+            assert package.is_file()
+            assert str(package) in output
 
 
 if __name__ == "__main__":

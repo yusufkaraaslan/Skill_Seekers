@@ -336,132 +336,43 @@ Scrape documentation website and generate skill.
 
 #### package_skill
 
-Package skill directory into uploadable format.
+Build a local package using `skill_dir` and an optional `target`. Set `auto_upload=true` only when provider delivery or validation is intended. The default is `false` even with credentials configured. FastMCP accepts `model` to override the target model and `json_output=true` for a [machine-readable report](../guides/UPLOAD_GUIDE.md#read-a-package-report).
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `skill_directory` | string | Yes | Path to skill directory |
-| `target` | string | No | Platform (default: claude) |
-| `streaming` | boolean | No | Use streaming mode |
-
-**Returns:** Package info
-
-```json
-{
-  "package_path": "output/react-claude.zip",
-  "platform": "claude",
-  "size_bytes": 245760
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Package the React skill for Claude"
-"Create a Gemini package for output/django/"
-"Package with streaming mode"
+package_skill(skill_dir="output/react", target="requesty", json_output=True)
+package_skill(skill_dir="output/react", target="requesty", auto_upload=True, json_output=True)
 ```
 
----
+The first call packages locally. The second validates the instructions through the model API. Successful validation sets `upload_result.validated` to `true` and leaves `uploaded` at `null`.
 
 #### upload_skill
 
-Upload skill package to LLM platform.
+Request delivery of an existing package. Set `skill_zip` to the file path and `target` to the platform. Configure the provider's credentials on the server. An explicit `api_key` is optional. A successful chat validation creates no hosted resource.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `package_path` | string | Yes | Path to package file |
-| `target` | string | No | Platform (default: claude) |
-| `api_key` | string | No | Platform API key |
-
-**Returns:** Upload result
-
-```json
-{
-  "success": true,
-  "platform": "claude",
-  "skill_id": "skill_abc123"
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Upload the React package to Claude"
-"Upload output/django-gemini.tar.gz to Gemini"
+upload_skill(skill_zip="output/react.zip", target="claude")
 ```
-
----
 
 #### enhance_skill
 
-AI-powered enhancement of SKILL.md.
+Pass `skill_dir` for the folder containing `SKILL.md`. The default `mode="local"` uses a local coding agent, even when a provider is configured. With `mode="api"`, the provider receives instructions and reference material. Set `target` explicitly for `teamorouter`, `straitly` or `litellm` and use `model` to override the gateway default. Use server-side credentials where possible. LiteLLM can use the routed provider's credentials.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `skill_directory` | string | Yes | Path to skill directory |
-| `mode` | string | No | API or LOCAL (default: auto) |
-| `workflow` | string | No | Workflow preset name |
-
-**Returns:** Enhancement result
-
-```json
-{
-  "success": true,
-  "mode": "LOCAL",
-  "skill_md_lines": 450
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Enhance the React skill"
-"Enhance with security-focus workflow"
-"Run enhancement in API mode"
+enhance_skill(skill_dir="output/react")
+enhance_skill(skill_dir="output/react", mode="api", target="straitly")
+enhance_skill(skill_dir="output/react", mode="api", target="litellm", model="vertex_ai/gemini-2.5-flash")
 ```
 
----
+The tool returns a text report. Review the updated `SKILL.md` before sharing or publishing it.
 
 #### install_skill
 
-Complete workflow: scrape → enhance → package → upload.
+Fetch or read a config, scrape, enhance and package. Choose either `config_name` for a registered preset or `config_path` for a local JSON file. Set `destination` to control the output directory. Provider delivery requires `auto_upload=true`. This option defaults to `false` and controls the delivery step only. Use `dry_run=true` with a local config to preview its `marketplace_targets`. If delivery fails after packaging, the workflow retains the package, attempts the other requested marketplaces and reports the failed steps. A missing provider key skips that step during installation. For a job that must fail on a missing credential, use `package_skill(skill_dir="output/react", target="straitly", auto_upload=True, json_output=True)` and check `ok`.
 
-**Parameters:**
-
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `config` | object/string | Yes | Config object or file path |
-| `target` | string | No | Platform (default: claude) |
-| `enhance` | boolean | No | Enable enhancement (default: true) |
-| `upload` | boolean | No | Auto-upload (default: true) |
-
-**Returns:** Installation result
-
-```json
-{
-  "success": true,
-  "skill_directory": "output/react/",
-  "package_path": "output/react-claude.zip",
-  "uploaded": true
-}
-```
-
-**Example:**
 ```python
-# Natural language
-"Install the React skill"
-"Install Django for Gemini with no upload"
-"Complete install of the Vue config"
+install_skill(config_name="react", destination="build", dry_run=True)
+install_skill(config_path="configs/react.json", target="claude", auto_upload=True)
 ```
-
----
 
 ### Extended Tools
 
@@ -800,21 +711,18 @@ Remove a config source.
 
 #### fetch_config
 
-Fetch configs from a git source.
+Fetch a named config from the API, an explicit Git URL or a registered source. To list API configs, omit `config_name`.
 
-**Parameters:**
+| Name | Type | Purpose |
+| --- | --- | --- |
+| `config_name` | string | Single config name, required for Git sources |
+| `destination` | string | Defaults to `configs`. Choose `configs/team` for a subdirectory |
+| `source` | string | Registered source name |
+| `git_url` | string | Git repository containing configs |
+| `branch` | string | Branch for the Git URL |
+| `list_available`, `category` | boolean, string | List API entries and optionally filter by category |
 
-| Name | Type | Required | Description |
-|------|------|----------|-------------|
-| `source` | string | Yes | Source name |
-| `config_name` | string | No | Specific config to fetch |
-
-**Example:**
-```python
-# Natural language
-"Fetch configs from my source"
-"Get the react config from configs source"
-```
+The server resolves paths from its working directory. A destination or filename that resolves outside `configs/` fails before downloading. A direct fetch can replace a file with the same name. For automatic installs, `install_skill(config_name="react", destination="build")` stages the config in a temporary directory under `configs/`. The build uses the downloaded version and leaves any project preset intact. `destination` on the install tool controls the skill output.
 
 ---
 

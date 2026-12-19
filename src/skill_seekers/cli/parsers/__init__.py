@@ -9,6 +9,7 @@ from .base import SubcommandParser
 
 # Import parser classes (scrapers removed — use create command)
 from .create_parser import CreateParser
+from .context_parser import ContextParser
 from .config_parser import ConfigParser
 from .enhance_parser import EnhanceParser
 from .enhance_status_parser import EnhanceStatusParser
@@ -33,6 +34,7 @@ from .ui_parser import UiParser
 # Registry of all parsers
 PARSERS = [
     CreateParser(),
+    ContextParser(),
     DetectParser(),
     ScanParser(),
     DoctorParser(),

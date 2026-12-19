@@ -167,7 +167,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="package_skill",
-            description="Package a skill directory into a .zip file ready for upload. Automatically uploads if ANTHROPIC_API_KEY is set.",
+            description="Package a skill directory into a .zip file ready for upload. Provider delivery requires auto_upload=true.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -177,8 +177,8 @@ async def list_tools() -> list[Tool]:
                     },
                     "auto_upload": {
                         "type": "boolean",
-                        "description": "Try to upload automatically if API key is available (default: true). If false, only package without upload attempt.",
-                        "default": True,
+                        "description": "Explicitly request provider delivery after packaging.",
+                        "default": False,
                     },
                 },
                 "required": ["skill_dir"],
@@ -354,7 +354,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="install_skill",
-            description="Complete one-command workflow: fetch config → scrape docs → AI enhance (MANDATORY) → package → upload. Enhancement required for quality (3/10→9/10). Takes 20-45 min depending on config size. Automatically uploads if ANTHROPIC_API_KEY is set.",
+            description="Complete one-command workflow: fetch config → scrape docs → AI enhance (MANDATORY) → package → upload. Enhancement required for quality (3/10→9/10). Takes 20-45 min depending on config size. Provider delivery requires auto_upload=true.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -373,8 +373,8 @@ async def list_tools() -> list[Tool]:
                     },
                     "auto_upload": {
                         "type": "boolean",
-                        "description": "Auto-upload after packaging (requires ANTHROPIC_API_KEY). Default: true. Set to false to skip upload.",
-                        "default": True,
+                        "description": "Explicitly request provider delivery after packaging.",
+                        "default": False,
                     },
                     "unlimited": {
                         "type": "boolean",
@@ -402,7 +402,7 @@ async def list_tools() -> list[Tool]:
                     },
                     "destination": {
                         "type": "string",
-                        "description": "Directory to save the config file (default: 'configs/')",
+                        "description": "Directory inside configs/ to save the config file (default: 'configs/'). Paths that resolve outside configs/ are rejected.",
                         "default": "configs",
                     },
                     "list_available": {
@@ -682,6 +682,12 @@ async def estimate_pages_tool(args: dict) -> list[TextContent]:
 
 async def scrape_docs_tool(args: dict) -> list[TextContent]:
     """Scrape documentation - auto-detects unified vs legacy format"""
+    if args.get("output_dir"):
+        # Named installs use the same converter and directory as the current server.
+        from skill_seekers.mcp.tools.scraping_tools import scrape_docs_tool as scrape_into
+
+        return await scrape_into(args)
+
     config_path = args["config_path"]
     unlimited = args.get("unlimited", False)
     enhance_local = args.get("enhance_local", False)
@@ -798,7 +804,7 @@ async def scrape_docs_tool(args: dict) -> list[TextContent]:
 async def package_skill_tool(args: dict) -> list[TextContent]:
     """Package skill to .zip and optionally auto-upload"""
     skill_dir = args["skill_dir"]
-    auto_upload = args.get("auto_upload", True)
+    auto_upload = args.get("auto_upload") is True
 
     # Check if API key exists - only upload if available
     has_api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
@@ -1187,7 +1193,7 @@ async def scrape_github_tool(args: dict) -> list[TextContent]:
 async def fetch_config_tool(args: dict) -> list[TextContent]:
     """Fetch config from API, git URL, or named source"""
     from skill_seekers.services.git_repo import GitConfigRepo
-    from skill_seekers.services.path_safety import validate_path_segment
+    from skill_seekers.services.path_safety import resolve_config_output, validate_path_segment
     from skill_seekers.services.source_manager import SourceManager
 
     config_name = args.get("config_name")
@@ -1209,6 +1215,22 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
             validate_path_segment(config_name, label="config name")
         except ValueError as e:
             return [TextContent(type="text", text=f"❌ {e}")]
+
+    # destination and the written filename both become filesystem paths.
+    # Reject escapes before any fetch so a bad destination never creates
+    # directories or writes JSON (#496, CWE-22).
+    output_path = None
+    if config_name and (source_name or git_url or not list_available):
+        try:
+            output_path = resolve_config_output(destination, config_name)
+        except ValueError as e:
+            return [TextContent(type="text", text=f"❌ {e}")]
+
+    def _config_file() -> Path:
+        if output_path is None:
+            raise RuntimeError("config destination was not resolved")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        return output_path
 
     try:
         # MODE 1: Named Source (highest priority)
@@ -1259,10 +1281,8 @@ async def fetch_config_tool(args: dict) -> list[TextContent]:
             except ValueError as e:
                 return [TextContent(type="text", text=f"❌ {str(e)}")]
 
-            # Save to destination
-            dest_path = Path(destination)
-            dest_path.mkdir(parents=True, exist_ok=True)
-            config_file = dest_path / f"{config_name}.json"
+            # Save inside the configs directory. output_path was resolved above.
+            config_file = _config_file()
 
             with open(config_file, "w") as f:
                 json.dump(config_data, f, indent=2)
@@ -1320,10 +1340,8 @@ Next steps:
             except ValueError as e:
                 return [TextContent(type="text", text=f"❌ {str(e)}")]
 
-            # Save to destination
-            dest_path = Path(destination)
-            dest_path.mkdir(parents=True, exist_ok=True)
-            config_file = dest_path / f"{config_name}.json"
+            # Save inside the configs directory. output_path was resolved above.
+            config_file = _config_file()
 
             with open(config_file, "w") as f:
                 json.dump(config_data, f, indent=2)
@@ -1436,10 +1454,8 @@ Next steps:
                 download_response.raise_for_status()
                 config_data = download_response.json()
 
-                # Save to destination
-                dest_path = Path(destination)
-                dest_path.mkdir(parents=True, exist_ok=True)
-                config_file = dest_path / f"{config_name}.json"
+                # Save inside the configs directory. output_path was resolved above.
+                config_file = _config_file()
 
                 with open(config_file, "w") as f:
                     json.dump(config_data, f, indent=2)
@@ -1499,7 +1515,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         config_name: Config to fetch from API (mutually exclusive with config_path)
         config_path: Path to existing config (mutually exclusive with config_name)
         destination: Output directory (default: "output")
-        auto_upload: Upload after packaging (default: True)
+        auto_upload: Upload after packaging (default: False)
         unlimited: Remove page limits (default: False)
         dry_run: Preview only (default: False)
 
@@ -1513,7 +1529,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
     config_name = args.get("config_name")
     config_path = args.get("config_path")
     destination = args.get("destination", "output")
-    auto_upload = args.get("auto_upload", True)
+    auto_upload = args.get("auto_upload") is True
     unlimited = args.get("unlimited", False)
     dry_run = args.get("dry_run", False)
 
@@ -1553,6 +1569,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         "phases_completed": [],
     }
 
+    downloaded_config = None
     try:
         # ===== PHASE 1: Fetch Config (if needed) =====
         if config_name:
@@ -1563,34 +1580,26 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             output_lines.append("")
 
             if not dry_run:
-                # Call fetch_config_tool directly
+                from skill_seekers.services.path_safety import new_install_config_dir
+
+                downloaded_config = new_install_config_dir(config_name)
                 fetch_result = await fetch_config_tool(
-                    {"config_name": config_name, "destination": destination}
+                    {"config_name": config_name, "destination": downloaded_config.name}
                 )
 
-                # Parse result to extract config path
-                fetch_output = fetch_result[0].text
-                output_lines.append(fetch_output)
-                output_lines.append("")
-
-                # Extract config path from output
-                # Expected format: "✅ Config saved to: configs/react.json"
-                match = re.search(r"saved to:\s*(.+\.json)", fetch_output)
-                if match:
-                    workflow_state["config_path"] = match.group(1).strip()
-                    output_lines.append(f"✅ Config fetched: {workflow_state['config_path']}")
-                else:
-                    return [
-                        TextContent(
-                            type="text",
-                            text="\n".join(output_lines) + "\n\n❌ Failed to fetch config",
-                        )
-                    ]
-
+                # A new per-install directory cannot contain a stale download.
+                # Progress messages are presentation, not a path protocol.
+                fetched = Path(downloaded_config.name) / f"{config_name}.json"
+                if not fetched.is_file() or fetched.is_symlink():
+                    output_lines.extend(part.text for part in fetch_result)
+                    output_lines.append("❌ Failed to fetch config")
+                    return [TextContent(type="text", text="\n".join(output_lines))]
+                workflow_state["config_path"] = str(fetched)
+                output_lines.append(f"✅ Fetched temporary config for {config_name}")
                 workflow_state["phases_completed"].append("fetch_config")
             else:
                 output_lines.append("  [DRY RUN] Would fetch config from API")
-                workflow_state["config_path"] = f"{destination}/{config_name}.json"
+                workflow_state["config_path"] = f"configs/<temporary>/{config_name}.json"
 
             output_lines.append("")
 
@@ -1605,7 +1614,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         if not dry_run:
             # Load config to get skill name
             try:
-                with open(workflow_state["config_path"]) as f:
+                with open(workflow_state["config_path"], encoding="utf-8") as f:
                     config = json.load(f)
                     workflow_state["skill_name"] = config.get("name", "unknown")
             except Exception as e:
@@ -1616,6 +1625,10 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     )
                 ]
 
+            from skill_seekers.services.path_safety import validate_path_segment
+
+            name = validate_path_segment(workflow_state["skill_name"], label="skill name")
+            workflow_state["skill_dir"] = str(Path(destination) / name)
             # Call scrape_docs_tool (does NOT include enhancement)
             output_lines.append("Scraping documentation (this may take 20-45 minutes)...")
             output_lines.append("")
@@ -1623,6 +1636,7 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
             scrape_result = await scrape_docs_tool(
                 {
                     "config_path": workflow_state["config_path"],
+                    "output_dir": workflow_state["skill_dir"],
                     "unlimited": unlimited,
                     "enhance_local": False,  # Enhancement is separate phase
                     "skip_scrape": False,
@@ -1643,7 +1657,6 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
                     )
                 ]
 
-            workflow_state["skill_dir"] = f"{destination}/{workflow_state['skill_name']}"
             workflow_state["phases_completed"].append("scrape_docs")
         else:
             output_lines.append("  [DRY RUN] Would scrape documentation")
@@ -1809,6 +1822,9 @@ async def install_skill_tool(args: dict) -> list[TextContent]:
         for phase in workflow_state["phases_completed"]:
             output_lines.append(f"  ✓ {phase}")
         return [TextContent(type="text", text="\n".join(output_lines))]
+    finally:
+        if downloaded_config is not None:
+            downloaded_config.cleanup()
 
 
 async def submit_config_tool(args: dict) -> list[TextContent]:

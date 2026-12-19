@@ -1,237 +1,114 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Folder, Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ALL_CLI_IDS, cliById, ORIGIN_META, PAGE_SIZES } from '@/lib/data';
+import { cliById, PAGE_SIZES, qualityColor } from '@/lib/data';
 import type { CliId, SkillOrigin } from '@/lib/data';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-// ── Panel: HUD card with corner ticks ────────────────────────────────────────
-export function Panel({
-  children,
-  className,
-  corners = true,
-  ...rest
-}: {
-  children: ReactNode;
-  className?: string;
-  corners?: boolean;
-} & React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn('hud-panel rounded-md', corners && 'hud-corners', className)}
-      {...rest}
-    >
-      {children}
-    </div>
-  );
+export function Panel({ children, className, ...rest }: ComponentProps<'div'>) {
+  return <div className={cn('panel', className)} {...rest}>{children}</div>;
 }
 
-// ── Section header ───────────────────────────────────────────────────────────
-export function SectionHeader({
-  title,
-  sub,
-  right,
-}: {
-  title: string;
-  sub?: string;
-  right?: ReactNode;
+export function SectionHeader({ title, sub, right, compact = false }: {
+  title: string; sub?: string; right?: ReactNode; compact?: boolean;
 }) {
+  const Heading = compact ? 'h2' : 'h1';
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
-      <div>
-        <div className="flex items-center gap-2">
-          <span className="inline-block h-3.5 w-[3px] bg-primary shadow-[0_0_8px_hsl(187_92%_50%/0.8)]" />
-          <h2 className="font-mono-hud text-[13px] font-semibold uppercase tracking-[0.18em] text-foreground">
-            {title}
-          </h2>
-        </div>
-        {sub && <p className="mt-1 text-xs text-muted-foreground pl-[11px]">{sub}</p>}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <Heading className={compact ? 'panel-heading' : 'page-heading'}>{title}</Heading>
+        {sub && <p className="mt-1 text-[13px] text-muted-foreground">{sub}</p>}
       </div>
       {right}
     </div>
   );
 }
 
-// ── CLI chip ─────────────────────────────────────────────────────────────────
-export function CliChip({
-  id,
-  size = 'md',
-  dim = false,
-}: {
-  id: CliId;
-  size?: 'sm' | 'md';
-  dim?: boolean;
-}) {
+export function CliChip({ id, size = 'md' }: { id: CliId; size?: 'sm' | 'md' }) {
   const cli = cliById(id);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={cn(
-            'inline-flex items-center justify-center rounded-[4px] border font-mono-hud font-semibold tracking-wider select-none',
-            size === 'sm' ? 'h-[18px] px-1 text-[9px]' : 'h-[22px] px-1.5 text-[10px]',
-            dim && 'opacity-30 saturate-0'
-          )}
-          style={{
-            color: `hsl(${cli.color})`,
-            borderColor: `hsl(${cli.color} / 0.4)`,
-            background: `hsl(${cli.color} / 0.08)`,
-            textShadow: dim ? 'none' : `0 0 8px hsl(${cli.color} / 0.5)`,
-          }}
-        >
-          {cli.short}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top" className="font-mono-hud text-xs">
-        {cli.name} {cli.detected ? `· v${cli.version}` : '· not detected'}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-// ── Install dots: which CLIs carry a skill ──────────────────────────────────
-export function InstallSet({ installs }: { installs: CliId[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {ALL_CLI_IDS.map((id) => (
-        <CliChip key={id} id={id} size="sm" dim={!installs.includes(id)} />
-      ))}
-    </div>
-  );
-}
-
-// ── Scope tag ────────────────────────────────────────────────────────────────
-export function ScopeTag({ scope, project }: { scope: 'global' | 'project'; project?: string }) {
-  return scope === 'global' ? (
-    <span className="inline-flex items-center gap-1 rounded-[4px] border border-primary/40 bg-primary/10 px-1.5 py-0.5 font-mono-hud text-[10px] uppercase tracking-wider text-primary">
-      ◈ global
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-1 rounded-[4px] border border-[hsl(45_93%_55%/0.4)] bg-[hsl(45_93%_55%/0.08)] px-1.5 py-0.5 font-mono-hud text-[10px] tracking-wider text-[hsl(45_93%_60%)]">
-      ▣ {project ?? 'project'}
-    </span>
-  );
-}
-
-// ── Origin tag: seeker-built / plugin-shipped / hand-installed ───────────────
-export function OriginTag({ origin, pluginName }: { origin: SkillOrigin; pluginName?: string | null }) {
-  const meta = ORIGIN_META[origin];
-  const label = origin === 'plugin' && pluginName ? `plugin · ${pluginName}` : meta.label;
-  return (
     <span
-      className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 font-mono-hud text-[10px] tracking-wider whitespace-nowrap"
-      style={{
-        color: `hsl(${meta.color})`,
-        borderColor: `hsl(${meta.color} / 0.4)`,
-        background: `hsl(${meta.color} / 0.08)`,
-      }}
+      title={cli.name}
+      className={cn('inline-flex shrink-0 items-center justify-center rounded-md font-medium text-xs',
+        size === 'sm' ? 'px-2 py-0.5' : 'size-8')}
+      style={{ color: `hsl(${cli.color.split(' ')[0]} 75% 76%)`, background: `hsl(${cli.color} / 0.12)` }}
     >
-      {label}
+      {size === 'sm' ? cli.name : cli.short}
     </span>
   );
 }
 
-// ── Quality meter ────────────────────────────────────────────────────────────
-export function QualityMeter({ q, showNum = true }: { q: number; showNum?: boolean }) {
-  const color = q >= 85 ? '187 92% 50%' : q >= 70 ? '45 93% 55%' : '0 72% 55%';
+export function InstallSet({ installs, limit = installs.length }: { installs: CliId[]; limit?: number }) {
+  if (!installs.length) return <span className="text-[13px] text-muted-foreground">Not installed</span>;
   return (
-    <div className="flex items-center gap-2">
-      <div className="h-[3px] w-14 rounded-full bg-secondary overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all"
-          style={{ width: `${q}%`, background: `hsl(${color})`, boxShadow: `0 0 6px hsl(${color})` }}
-        />
-      </div>
-      {showNum && (
-        <span className="font-mono-hud text-[11px]" style={{ color: `hsl(${color})` }}>
-          {q}
-        </span>
-      )}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {installs.slice(0, limit).map(id => <CliChip key={id} id={id} size="sm" />)}
+      {installs.length > limit && <span className="text-xs text-muted-foreground" title={installs.slice(limit).map(id => cliById(id).name).join(', ')}>
+        +{installs.length - limit}
+      </span>}
     </div>
   );
 }
 
-// ── Status pill ──────────────────────────────────────────────────────────────
-const STATUS_STYLE: Record<string, [string, string]> = {
-  clean:         ['152 60% 45%', 'clean'],
-  stale:         ['45 93% 55%', 'stale'],
-  scanning:      ['187 92% 50%', 'scanning'],
-  'new-configs': ['258 90% 66%', 'new configs'],
-  running:       ['187 92% 50%', 'running'],
-  queued:        ['217 12% 55%', 'queued'],
-  done:          ['152 60% 45%', 'done'],
-  failed:        ['0 72% 55%', 'failed'],
-  cancelling: ['45 93% 55%', 'cancelling'],
-  cancelled: ['217 12% 55%', 'cancelled'],
+export function ScopeTag({ scope, project }: { scope: 'global' | 'project'; project?: string }) {
+  const Icon = scope === 'global' ? Globe : Folder;
+  return <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
+    <Icon className="size-3.5 shrink-0" />
+    <span className="truncate">{scope === 'global' ? 'Global' : project ?? 'Project'}</span>
+  </span>;
+}
+
+export function OriginTag({ origin, pluginName }: { origin: SkillOrigin; pluginName?: string | null }) {
+  const label = origin === 'plugin' && pluginName ? `Plugin · ${pluginName}` : origin;
+  return <span title={label} className="max-w-40 truncate rounded-md bg-secondary px-2 py-0.5 text-xs capitalize text-secondary-foreground">{label}</span>;
+}
+
+export function QualityMeter({ q, showNum = true }: { q: number; showNum?: boolean }) {
+  return (
+    <div className="flex items-center gap-2" title={`Quality score: ${q}/100`}>
+      <div className="h-1 w-12 overflow-hidden rounded-full bg-input">
+        <div className="h-full rounded-full" style={{ width: `${q}%`, background: `hsl(${qualityColor(q)})` }} />
+      </div>
+      {showNum && <span className="text-[13px] tabular-nums">{q}</span>}
+    </div>
+  );
+}
+
+const STATUS_COLOR: Record<string, string> = {
+  clean: 'text-emerald-300', stale: 'text-amber-300', scanning: 'text-primary',
+  'new-configs': 'text-violet-300', running: 'text-primary', done: 'text-emerald-300',
+  failed: 'text-destructive', cancelling: 'text-amber-300',
 };
 
 export function StatusPill({ status }: { status: string }) {
-  const [color, label] = STATUS_STYLE[status] ?? ['217 12% 55%', status];
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono-hud text-[10px] uppercase tracking-wider"
-      style={{
-        color: `hsl(${color})`,
-        borderColor: `hsl(${color} / 0.35)`,
-        background: `hsl(${color} / 0.08)`,
-      }}
-    >
-      <span
-        className={cn('status-dot inline-block h-[5px] w-[5px] rounded-full', status === 'scanning' || status === 'running' ? 'animate-pulse' : '')}
-        style={{ background: `hsl(${color})`, color: `hsl(${color})` }}
-      />
-      {label}
-    </span>
-  );
+  return <span className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs font-medium', STATUS_COLOR[status] ?? 'text-muted-foreground')}>
+    <span className="size-1.5 rounded-full bg-current" />
+    <span className="first-letter:uppercase">{status.replaceAll('-', ' ')}</span>
+  </span>;
 }
 
-// ── Kbd ──────────────────────────────────────────────────────────────────────
 export function Kbd({ children }: { children: ReactNode }) {
-  return (
-    <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono-hud text-[10px] text-muted-foreground">
-      {children}
-    </kbd>
-  );
+  return <kbd className="rounded border border-input px-1.5 py-0.5 font-sans text-[11px] leading-none text-muted-foreground">{children}</kbd>;
 }
 
-// ── Paging ───────────────────────────────────────────────────────────────────
-export function Pager({
-  page,
-  pageCount,
-  pageSize,
-  total,
-  onPage,
-  onPageSize,
-}: {
-  page: number;
-  pageCount: number;
-  pageSize: number;
-  total: number;
-  onPage: (p: number) => void;
-  onPageSize: (n: number) => void;
+export function Pager({ page, pageCount, pageSize, total, onPage, onPageSize }: {
+  page: number; pageCount: number; pageSize: number; total: number;
+  onPage: (p: number) => void; onPageSize: (n: number) => void;
 }) {
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  if (total <= PAGE_SIZES[0]) return null;
+  const from = (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2 font-mono-hud text-[10px] text-muted-foreground">
-      <div className="flex items-center gap-1">
-        <span className="mr-1 uppercase tracking-widest">per page</span>
-        {PAGE_SIZES.map((n) => (
-          <button
-            key={n}
-            onClick={() => onPageSize(n)}
-            className={cn(
-              'rounded border px-1.5 py-0.5 transition-colors',
-              n === pageSize ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border hover:text-foreground'
-            )}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-[13px] text-muted-foreground">
+      <label className="flex items-center gap-2">
+        Per page
+        <select className="rounded-md border bg-card p-1" value={pageSize} onChange={e => onPageSize(Number(e.target.value))}>
+          {PAGE_SIZES.map(n => <option key={n}>{n}</option>)}
+        </select>
+      </label>
       <div className="flex items-center gap-2">
-        <button aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)} className="rounded border border-border px-2 py-0.5 hover:text-foreground disabled:opacity-30">‹</button>
+        <button aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)} className="icon-button"><ChevronLeft size={16} /></button>
         <span>{from}–{to} of {total}</span>
-        <button aria-label="Next page" disabled={page >= pageCount} onClick={() => onPage(page + 1)} className="rounded border border-border px-2 py-0.5 hover:text-foreground disabled:opacity-30">›</button>
+        <button aria-label="Next page" disabled={page >= pageCount} onClick={() => onPage(page + 1)} className="icon-button"><ChevronRight size={16} /></button>
       </div>
     </div>
   );

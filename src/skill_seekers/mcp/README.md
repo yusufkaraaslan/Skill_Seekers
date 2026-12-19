@@ -126,12 +126,14 @@ Scrape docs using configs/react.json
 ```
 
 ### 4. `package_skill`
-Package skill directory into platform-specific format. Automatically uploads if platform API key is set.
+Package a skill locally. Both `package_skill` and `install_skill` require `auto_upload=true` to request delivery or validation after packaging.
 
 **Parameters:**
 - `skill_dir` (required): Path to skill directory (e.g., "output/react/")
 - `target` (optional): Target platform - "claude", "gemini", "openai", "markdown", and more (default: auto-detected from environment)
-- `auto_upload` (optional): Try to upload automatically if API key is available (default: true)
+- `auto_upload` defaults to `false`. Set it to `true` only for an explicit request to the provider.
+- `model` selects the model recorded in the package.
+- `json_output=true` returns the CLI report. Check `upload_result.validated` for a chat validation or `uploaded` for a completed upload.
 
 **Platform-specific outputs:**
 - Claude/OpenAI/Markdown/Kimi/DeepSeek/Qwen: `.zip` file
@@ -147,44 +149,12 @@ Package skill for Markdown: output/react/ with target markdown
 ```
 
 ### 5. `upload_skill`
-Upload skill package to target LLM platform (requires platform-specific API key).
 
-**Parameters:**
-- `skill_zip` (required): Path to skill package (`.zip` or `.tar.gz`)
-- `target` (optional): Target platform - "claude", "gemini", "openai" (default: auto-detected from environment)
-
-**Examples:**
-```
-Upload to Claude: output/react.zip
-Upload to Gemini: output/react-gemini.tar.gz with target gemini
-Upload to OpenAI: output/react-openai.zip with target openai
-```
-
-**Note:** Requires platform-specific API key (ANTHROPIC_API_KEY, GOOGLE_API_KEY, or OPENAI_API_KEY)
+Pass `skill_zip` with the package path and choose a supported `target`. For TeamoRouter, Straitly and LiteLLM this sends packaged instructions for chat validation. It creates no hosted skill. Other providers may return an upload ID or URL.
 
 ### 6. `enhance_skill`
-Enhance SKILL.md with AI using target platform's model. Transforms basic templates into comprehensive guides.
 
-**Parameters:**
-- `skill_dir` (required): Path to skill directory (e.g., "output/react/")
-- `target` (optional): Target platform - "claude", "gemini", "openai" (default: auto-detected from environment)
-- `mode` (optional): "local" (AI coding agent, no API key) or "api" (requires API key) (default: "local")
-- `api_key` (optional): Platform API key (uses env var if not provided)
-
-**What it does:**
-- Transforms basic SKILL.md templates into comprehensive 500+ line guides
-- Uses platform-specific AI models (Claude Sonnet 4, Gemini 2.0 Flash, GPT-4o)
-- Extracts best examples from references
-- Adds platform-specific formatting
-
-**Examples:**
-```
-Enhance locally (no API key): output/react/
-Enhance with Gemini API: output/react/ with target gemini and mode api
-Enhance with OpenAI API: output/react/ with target openai and mode api
-```
-
-**Note:** Local mode uses your AI coding agent (no API key needed). API mode requires a platform-specific API key.
+Pass `skill_dir` for the folder containing `SKILL.md`. The default `mode="local"` runs a local agent. Set `mode="api"` to send instructions and reference material to the provider. For a gateway, choose the `target` explicitly and optionally override the `model`. Prefer credentials configured on the server. See [MCP examples](../../../docs/reference/MCP_REFERENCE.md#enhance_skill).
 
 ### 7. `list_configs`
 List all available preset configurations.

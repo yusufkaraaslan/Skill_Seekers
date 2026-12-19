@@ -12,11 +12,11 @@
 >
 > Çeviriyi iyileştirmemize yardımcı olmak için [GitHub Issue #260](https://github.com/yusufkaraaslan/Skill_Seekers/issues/260) üzerinden geri bildirimlerinizi paylaşabilirsiniz!
 
-[![Version](https://img.shields.io/badge/version-3.9.0-blue.svg)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
+[![Version](https://img.shields.io/github/v/release/yusufkaraaslan/Skill_Seekers)](https://github.com/yusufkaraaslan/Skill_Seekers/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![MCP Integration](https://img.shields.io/badge/MCP-40-Tools-blue.svg)](https://modelcontextprotocol.io)
-[![Tested](https://img.shields.io/badge/Tests-3900%2B%20Passing-brightgreen.svg)](tests/)
+[![Tests](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yusufkaraaslan/Skill_Seekers/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/skill-seekers.svg)](https://pypi.org/project/skill-seekers/)
 [![Website](https://img.shields.io/badge/Website-skillseekersweb.com-blue.svg)](https://skillseekersweb.com/)
@@ -25,7 +25,7 @@
 
 <a href="https://trendshift.io/repositories/18329" target="_blank"><img src="https://trendshift.io/api/badge/repositories/18329" alt="yusufkaraaslan%2FSkill_Seekers | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
-**🧠 Yapay zekâ sistemleri için veri katmanı.** Skill Seekers; dokümantasyon sitelerini, GitHub depolarını, PDF'leri, videoları, notebook'ları, wiki'leri ve daha fazlasını — **18 kaynak türü** — yapılandırılmış bilgi varlıklarına dönüştürür; AI Skill'lerini (Claude, Gemini, OpenAI), RAG hatlarını (LangChain, LlamaIndex, Pinecone) ve yapay zekâ kodlama asistanlarını (Cursor, Windsurf, Cline) beslemeye hazır hale getirir. Bir kez hazırlayın, **22 hedefe** aktarın.
+**🧠 Yapay zekâ sistemleri için veri katmanı.** Skill Seekers; dokümantasyon sitelerini, GitHub depolarını, PDF'leri, videoları, notebook'ları, wiki'leri ve daha fazlasını — **18 kaynak türü** — yapılandırılmış bilgi varlıklarına dönüştürür; AI Skill'lerini (Claude, Gemini, OpenAI), RAG hatlarını (LangChain, LlamaIndex, Pinecone) ve yapay zekâ kodlama asistanlarını (Cursor, Windsurf, Cline) beslemeye hazır hale getirir. Bir kez hazırlayın, **23 hedefe** aktarın.
 
 ## 💛 Sponsorlar
 
@@ -37,6 +37,19 @@
 
 ---
 
+## Yerel geliştirici çalışma alanı (beta)
+
+Proje klasörünüzde `skill-seekers ui` komutunu çalıştırın. Yeni arayüzde bir bağlantı veya dosya yolu girerek derlemeyi önizleyebilir, işleri takip edebilir ve `SKILL.md` dosyasını düzenleyebilirsiniz.
+
+```bash
+python -m pip install "skill-seekers[ui]"
+skill-seekers ui
+```
+
+[http://127.0.0.1:8770](http://127.0.0.1:8770) · [Yeni arayüzü kaynak koddan çalıştırma](docs/guides/WEB_UI.md#launch-the-workspace) · [Sürüm geçmişi](CHANGELOG.md)
+
+[![Yerel geliştirici çalışma alanı (beta)](docs/assets/workspace-overview.png)](docs/guides/WEB_UI.md)
+
 ## 🚀 Hızlı Başlangıç
 
 ```bash
@@ -44,13 +57,13 @@
 pip install skill-seekers
 
 # 2. Herhangi bir kaynaktan bir skill oluşturun
-skill-seekers create https://docs.djangoproject.com/
+skill-seekers create https://docs.djangoproject.com/ --name django --max-pages 10 --enhance-level 0
 
 # 3. Yapay zekâ platformunuz için paketleyin
 skill-seekers package output/django --target claude
 ```
 
-Artık kullanıma hazır bir `output/django-claude.zip` dosyanız var.
+Artık kullanıma hazır bir `output/django.zip` dosyanız var.
 
 ```bash
 # İyileştirme için farklı bir yapay zekâ ajanı seçin (varsayılan: claude)
@@ -104,9 +117,9 @@ Her kaynak türü ve seçenekleri için [Scraping Rehberi](docs/user-guide/02-sc
 
 ```bash
 pip install skill-seekers              # Çekirdek: scraping, GitHub, PDF, paketleme
-pip install skill-seekers[all-llms]    # + tüm LLM platformları
-pip install skill-seekers[mcp]         # + MCP sunucusu
-pip install skill-seekers[all]         # Her şey
+pip install "skill-seekers[all-llms]"    # + tüm LLM platformları
+pip install "skill-seekers[mcp]"         # + MCP sunucusu
+pip install "skill-seekers[all]"         # Her şey
 ```
 
 **Neye ihtiyacınız olduğundan emin değil misiniz?** Sihirbazı çalıştırın: `skill-seekers-setup`
@@ -170,7 +183,7 @@ pip install skill-seekers[all]         # Her şey
 | **Vektör veritabanları** | Upsert'e hazır, önceden biçimlendirilmiş veri | Pinecone, Chroma, Weaviate, FAISS, Qdrant |
 | **Yapay zekâ kodlama asistanları** | IDE'nizdeki yapay zekânın otomatik okuduğu bağlam dosyaları | Cursor, Windsurf, Cline, Continue.dev |
 
-### Dışa aktarma hedefleri (22)
+### Dışa aktarma hedefleri (23)
 
 ```bash
 skill-seekers package output/react --target claude      # → Claude Skill (ZIP + YAML)
@@ -179,7 +192,7 @@ skill-seekers package output/react --target llama-index # → LlamaIndex TextNod
 skill-seekers package output/react --target ibm-bob     # → IBM Bob skill dizini
 ```
 
-**LLM platformları (13):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `together` · `fireworks` · `markdown`
+**LLM platformları (16):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG ve vektör (8):** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **Diğer (2):** `atlas` · `ibm-bob`
 
@@ -187,11 +200,9 @@ Platform bazlı destek ayrıntıları için [Özellik Matrisi](docs/reference/FE
 
 ### Neden önemli
 
-- ⚡ **%99 daha hızlı** — günler süren manuel veri hazırlığı → 15–45 dakika
-- 🎯 **Gerçek skill kalitesi** — örnekler, desenler ve rehberler içeren 500+ satırlık `SKILL.md` dosyaları
 - 📊 **RAG'e hazır parçalar** — akıllı parçalama kod bloklarını ve bağlamı korur
 - 🔄 **Çoklu kaynak** — dokümanları + GitHub'ı + PDF'leri + videoları tek bir bilgi varlığında birleştirin
-- 🌐 **Tek hazırlık, tüm hedefler** — yeniden scrape etmeden 22 hedefe aktarın
+- 🌐 **Tek hazırlık, tüm hedefler** — yeniden scrape etmeden 23 hedefe aktarın
 - ✅ **Sahada test edilmiş** — 3,900+ test, 68 workflow hazır ayarı, üretime hazır
 
 ---
@@ -263,7 +274,7 @@ Skill Seekers; Claude Code, Cursor, Windsurf, VS Code + Cline ve IntelliJ IDEA i
 python -m skill_seekers.mcp.server_fastmcp
 
 # HTTP modu (Cursor, Windsurf, IntelliJ)
-python -m skill_seekers.mcp.server_fastmcp --transport http --port 8765
+python -m skill_seekers.mcp.server_fastmcp --http --port 8765
 ```
 
 Sonrasında asistanınıza sormanız yeterli: *"React skill'ini paketle ve yükle."*
@@ -274,17 +285,18 @@ Sonrasında asistanınıza sormanız yeterli: *"React skill'ini paketle ve yükl
 
 ## 🤖 Yapay zekâ ajanlarına kurulum
 
-Skill'ler **19 yapay zekâ kodlama ajanına** otomatik olarak kurulur:
+Ajanı `--agent` ile seçin. Kurulumdan önce `--dry-run` ile hedef klasörü kontrol edin.
 
 ```bash
-skill-seekers install-agent output/react/ --agent cursor
-skill-seekers install-agent output/react/ --agent all      # tespit edilen tüm ajanlar
-skill-seekers install-agent output/react/ --agent cursor --dry-run
+skill-seekers install-agent output/django --agent codex --dry-run
+skill-seekers install-agent output/django --agent codex
+skill-seekers install-agent output/django --agent cursor
 ```
 
 | Ajan | Yol | Kapsam |
 |-------|------|-------|
 | Claude Code | `~/.claude/skills/` | Global |
+| Codex | `.agents/skills/` | Proje |
 | Cursor | `.cursor/skills/` | Proje |
 | VS Code / Copilot | `.github/skills/` | Proje |
 | Amp | `~/.amp/skills/` | Global |
@@ -346,7 +358,7 @@ graph LR
 |--------|---------|
 | **CLICore** | Git tarzı komut dağıtıcısı, kaynak otomatik tespiti |
 | **Scrapers** | Ortak bir derleme katmanı üzerinde 18 kaynak türü çıkarıcısı |
-| **Adaptors** | Tek bir `SkillAdaptor` ABC'si arkasında 22 çıktı platformu formatı |
+| **Adaptors** | Tek bir `SkillAdaptor` ABC'si arkasında 23 çıktı platformu formatı |
 | **Analysis** | C3.x kod tabanı hattı, 10 GoF desen dedektörü |
 | **Enhancement** | Tek bir `AgentClient` taşıma katmanı üzerinden yapay zekâ ile iyileştirme |
 | **Packaging** | Skill'leri paketleme, yükleme ve kurma |
@@ -354,19 +366,6 @@ graph LR
 | **Sync** | Doküman değişikliği tespiti ve bildirim |
 
 → [UML Mimarisi](docs/UML_ARCHITECTURE.md) · [API Referansı](docs/reference/API_REFERENCE.md) · [Skill Mimarisi](docs/reference/SKILL_ARCHITECTURE.md)
-
----
-
-## 🆕 v3.9.0 ile gelen yenilikler
-
-- **Bozuk işaretleme için HTML parser yedeği** (#96) — ciddi biçimde bozuk sayfalar artık boş olarak scrape edilmiyor; düzgün biçimli sayfalar bayt bayt aynı kalıyor.
-- **Geçici hatalarda yeniden deneme** — doküman scraper'ı (#97) ve MCP `fetch_config` (#92) artık bağlantı kesintilerini ve 5xx hatalarını geri çekilmeli (backoff) olarak yeniden deniyor; 4xx yine hızlıca başarısız oluyor.
-- **Whisper transkripsiyon yedeği** (#420) — altyazısı olmayan yerel videolar nihayet gerçek bir transkripte kavuşuyor.
-- **MiniMax görüntü OCR'ı + kayıt defteri güdümlü çok modlu sağlayıcılar** (#423) — sağlayıcılar kendi wire protokolünü ve görüntü yeteneğini bildiriyor; Çin'de verilen anahtarlar doğru uç noktayla çalışıyor.
-- **Token açısından tutumlu GitHub issue varsayılanları** (#169) — GitHub skill'leri artık varsayılan olarak kapalı issue geçmişinin tamamını paketlemiyor.
-- **Üç sunucunun tamamında ortam değişkeni güdümlü CORS** (#422, #424) — kimlik bilgileriyle birlikte joker karakterli origin'ler artık yok.
-
-Tam geçmiş: **[CHANGELOG.md](CHANGELOG.md)**
 
 ---
 

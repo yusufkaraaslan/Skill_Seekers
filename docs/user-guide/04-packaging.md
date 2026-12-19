@@ -1,23 +1,10 @@
 # Packaging Guide
 
-> **Skill Seekers v3.9.0**  
-> **Export skills to AI platforms and vector databases**
-
----
+Package an existing skill for a model provider, a developer tool, or a retrieval system. To install a skill directly into a project, use [`install-agent`](../reference/CLI_REFERENCE.md#install-agent).
 
 ## Overview
 
-Packaging converts your skill directory into a platform-specific format:
-
-```
-output/my-skill/ ──▶ Packager ──▶ output/my-skill-{platform}.{format}
-    ↓                                ↓
-(SKILL.md +        Platform-specific  (ZIP, tar.gz,
- references)        formatting        directories,
-                                     FAISS index)
-```
-
----
+The CLI writes packages next to the source skill. Use `--target` to choose a specific format. Without a target the CLI checks the configured providers and falls back to Markdown. The [developer workspace](../guides/WEB_UI.md) stores exports separately under `output/_packages/<target>/` by default.
 
 ## Supported Platforms
 
@@ -25,49 +12,41 @@ output/my-skill/ ──▶ Packager ──▶ output/my-skill-{platform}.{format
 |----------|--------|-----------|----------|
 | **Claude AI** | ZIP + YAML | `.zip` | Claude Code, Claude API |
 | **Google Gemini** | tar.gz | `.tar.gz` | Gemini skills |
-| **OpenAI ChatGPT** | ZIP + Vector | `.zip` | Custom GPTs |
+| **OpenAI** | ZIP | `.zip` | Responses API file search after upload |
 | **MiniMax** | ZIP | `.zip` | MiniMax platform |
-| **OpenCode** | ZIP | `.zip` | OpenCode platform |
+| **OpenCode** | Skill directory | folder | OpenCode |
 | **Kimi** | ZIP | `.zip` | Kimi platform |
 | **DeepSeek** | ZIP | `.zip` | DeepSeek platform |
 | **Qwen** | ZIP | `.zip` | Qwen platform |
 | **OpenRouter** | ZIP | `.zip` | Multi-model routing |
 | **Requesty** | ZIP | `.zip` | Multi-model routing |
+| **TeamoRouter** | ZIP | `.zip` | Multi-model routing |
+| **Straitly** | ZIP | `.zip` | Multi-model routing |
+| **LiteLLM** | ZIP | `.zip` | SDK-managed model routing |
 | **Together AI** | ZIP | `.zip` | Open-source models |
 | **Fireworks AI** | ZIP | `.zip` | Fast inference |
-| **LangChain** | Documents | directory | RAG pipelines |
-| **LlamaIndex** | TextNodes | directory | Query engines |
-| **Haystack** | Documents | directory | Enterprise RAG |
-| **Pinecone** | Markdown | `.zip` | Vector upsert |
-| **ChromaDB** | Collection | `.zip` | Local vector DB |
-| **Weaviate** | Objects | `.zip` | Vector database |
-| **Qdrant** | Points | `.zip` | Vector database |
-| **FAISS** | Index | `.faiss` | Local similarity |
-| **Markdown** | ZIP | `.zip` | Universal export |
-| **Cursor** | .cursorrules | file | IDE AI context |
-| **Windsurf** | .windsurfrules | file | IDE AI context |
-| **Cline** | .clinerules | file | VS Code AI |
-| **Roo** | .roorules | file | VS Code AI |
-| **Aider** | .aider | file | Terminal AI coding |
-| **Bolt** | bolt context | file | Web IDE AI |
-| **Kilo** | kilo context | file | IDE AI context |
-| **Continue** | .continue | file | IDE AI context |
-| **Kimi Code** | kimi context | file | IDE AI context |
+| **LangChain** | Documents | `.json` | RAG pipelines |
+| **LlamaIndex** | Text nodes | `.json` | Query engines |
+| **Haystack** | Documents | `.json` | Document retrieval |
+| **Pinecone** | Records | `.json` | Vector upsert |
+| **ChromaDB** | Records | `.json` | Local vector database |
+| **Weaviate** | Objects | `.json` | Vector database |
+| **Qdrant** | Points | `.json` | Vector database |
+| **FAISS** | Documents for indexing | `.json` | Local similarity search |
+| **Markdown** | ZIP | `.zip` | Markdown export |
+| **Atlas** | ZIP | `.zip` | Atlas |
+| **IBM Bob** | Skill directory | folder | IBM Bob |
 
 ---
 
 ## Basic Packaging
 
-### Package for Claude (Default)
+### Package for Claude
 
 ```bash
-# Default packaging
-skill-seekers package output/my-skill/
-
-# Explicit target
 skill-seekers package output/my-skill/ --target claude
 
-# Output: output/my-skill-claude.zip
+# Output: output/my-skill.zip
 ```
 
 ### Package for Other Platforms
@@ -83,22 +62,22 @@ skill-seekers package output/my-skill/ --target openai
 
 # LangChain
 skill-seekers package output/my-skill/ --target langchain
-# Output: output/my-skill-langchain/ directory
+# Output: output/my-skill-langchain.json
 
 # ChromaDB
 skill-seekers package output/my-skill/ --target chroma
-# Output: output/my-skill-chroma.zip
+# Output: output/my-skill-chroma.json
 ```
 
 ---
 
 ## Multi-Platform Packaging
 
-### Package for All Platforms
+### Create multiple packages from one skill
 
 ```bash
 # Create skill once
-skill-seekers create <source>
+skill-seekers create ./docs --name my-skill --enhance-level 0
 
 # Package for multiple platforms
 for platform in claude gemini openai langchain; do
@@ -107,10 +86,10 @@ for platform in claude gemini openai langchain; do
 done
 
 # Results:
-# output/my-skill-claude.zip
+# output/my-skill.zip
 # output/my-skill-gemini.tar.gz
 # output/my-skill-openai.zip
-# output/my-skill-langchain/
+# output/my-skill-langchain.json
 ```
 
 ### Batch Packaging Script
@@ -229,7 +208,7 @@ skill-seekers package output/my-skill/ --target claude
 skill-seekers package output/my-skill/ --target claude --upload
 
 # Manual upload
-skill-seekers upload output/my-skill-claude.zip --target claude
+skill-seekers upload output/my-skill.zip --target claude
 ```
 
 **Format:**
@@ -281,19 +260,17 @@ skill-seekers upload output/my-skill-openai.zip --target openai
 skill-seekers package output/my-skill/ --target langchain
 ```
 
-**Usage:**
+The JSON file contains a list of records with `page_content` and `metadata`. Read the generated file directly.
+
 ```python
-from langchain.document_loaders import DirectoryLoader
+import json
+from pathlib import Path
 
-loader = DirectoryLoader("output/my-skill-langchain/")
-docs = loader.load()
+from langchain_core.documents import Document
 
-# Use in RAG pipeline
+records = json.loads(Path("output/my-skill-langchain.json").read_text(encoding="utf-8"))
+docs = [Document(**record) for record in records]
 ```
-
-**Format:**
-- Directory of Document objects
-- JSON metadata
 
 ---
 
@@ -306,10 +283,10 @@ skill-seekers package output/my-skill/ --target chroma
 **Upload:**
 ```bash
 # Local ChromaDB
-skill-seekers upload output/my-skill-chroma.zip --target chroma
+skill-seekers upload output/my-skill-chroma.json --target chroma
 
 # With custom URL
-skill-seekers upload output/my-skill-chroma.zip \
+skill-seekers upload output/my-skill-chroma.json \
   --target chroma \
   --chroma-url http://localhost:8000
 ```
@@ -333,10 +310,10 @@ skill-seekers package output/my-skill/ --target weaviate
 **Upload:**
 ```bash
 # Local Weaviate
-skill-seekers upload output/my-skill-weaviate.zip --target weaviate
+skill-seekers upload output/my-skill-weaviate.json --target weaviate
 
 # Weaviate Cloud
-skill-seekers upload output/my-skill-weaviate.zip \
+skill-seekers upload output/my-skill-weaviate.json \
   --target weaviate \
   --use-cloud \
   --cluster-url https://xxx.weaviate.network
@@ -351,7 +328,7 @@ skill-seekers upload output/my-skill-weaviate.zip \
 skill-seekers install-agent output/my-skill/ --agent cursor
 ```
 
-**Result:** `.cursorrules` file in your project root.
+The project copy goes under `.cursor/skills/`.
 
 ---
 
@@ -361,7 +338,7 @@ skill-seekers install-agent output/my-skill/ --agent cursor
 skill-seekers install-agent output/my-skill/ --agent windsurf
 ```
 
-**Result:** `.windsurfrules` file in your project root.
+The global copy goes under `~/.windsurf/skills/`.
 
 ---
 
@@ -408,12 +385,12 @@ output/
 │   ├── SKILL.md
 │   └── references/
 │
-├── my-skill-claude.zip          # Claude package
+├── my-skill.zip                 # Claude package
 ├── my-skill-gemini.tar.gz       # Gemini package
 ├── my-skill-openai.zip          # OpenAI package
-├── my-skill-langchain/          # LangChain directory
-├── my-skill-chroma.zip          # ChromaDB package
-└── my-skill-weaviate.zip        # Weaviate package
+├── my-skill-langchain.json      # LangChain documents
+├── my-skill-chroma.json         # ChromaDB package
+└── my-skill-weaviate.json       # Weaviate package
 ```
 
 ---
@@ -433,7 +410,7 @@ ls output/my-skill/
 skill-seekers create --config my-config --skip-scrape
 
 # Or recreate
-skill-seekers create <source>
+skill-seekers create ./docs --name my-skill --enhance-level 0
 ```
 
 ### "Target platform not supported"
@@ -460,7 +437,7 @@ export GOOGLE_API_KEY=AIza...
 export OPENAI_API_KEY=sk-...
 
 # Try again
-skill-seekers upload output/my-skill-claude.zip --target claude
+skill-seekers upload output/my-skill.zip --target claude
 ```
 
 ### "Out of memory"
@@ -484,7 +461,7 @@ skill-seekers package output/my-skill/ --streaming --streaming-chunk-chars 1000
 
 ```bash
 # Create once
-skill-seekers create <source>
+skill-seekers create ./docs --name my-skill --enhance-level 0
 
 # Package for all needed platforms
 for platform in claude gemini langchain; do
