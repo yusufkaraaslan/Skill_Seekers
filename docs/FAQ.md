@@ -28,7 +28,7 @@ Use `skill-seekers package --help` to see the installed targets. Package locally
 | Use | Targets |
 | --- | --- |
 | Hosted platforms | `claude`, `gemini`, `openai` |
-| Chat validation and enhancement | `minimax`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`, `litellm`, `together`, `fireworks`, `atlas` |
+| Chat validation and enhancement | `minimax`, `kimi`, `deepseek`, `qwen`, `openrouter`, `requesty`, `teamorouter`, `straitly`, `bf16`, `litellm`, `together`, `fireworks`, `atlas` |
 | Local output | `markdown`, `opencode`, `ibm-bob` |
 | RAG frameworks | `langchain`, `llama-index`, `haystack` |
 | Vector databases | `chroma`, `faiss`, `weaviate`, `qdrant`, `pinecone` |
@@ -415,7 +415,7 @@ skill-seekers install --config react --target claude
 - Google Gemini: Best for Grounded Generation in Gemini
 - OpenAI ChatGPT: Best for ChatGPT Custom GPTs
 - MiniMax/Kimi/DeepSeek/Qwen: Best for Chinese LLM ecosystem
-- OpenRouter/Requesty/TeamoRouter/Straitly/Together/Fireworks: Best for multi-model routing or open-source model access
+- OpenRouter/Requesty/TeamoRouter/Straitly/BF16/Together/Fireworks: Best for multi-model routing or open-source model access
 - Markdown: Generic export for other tools
 
 ### Can I use multiple platforms at once?
@@ -424,7 +424,7 @@ Yes! Package and upload to all platforms:
 
 ```bash
 # Package for all platforms
-for platform in claude gemini openai minimax kimi deepseek qwen openrouter requesty teamorouter straitly litellm together fireworks markdown; do
+for platform in claude gemini openai minimax kimi deepseek qwen openrouter requesty teamorouter straitly bf16 litellm together fireworks markdown; do
   skill-seekers package output/react/ --target $platform
 done
 

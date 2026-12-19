@@ -18,6 +18,7 @@
 | **Requesty** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | REQUESTY_API_KEY（验证/增强） |
 | **TeamoRouter** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | TEAMOROUTER_API_KEY（验证/增强） |
 | **Straitly** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | STRAITLY_API_KEY（验证/增强） |
+| **BF16** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | BF16_API_KEY（验证/增强） |
 | **Atlas Cloud** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | ATLAS_API_KEY（验证/增强） |
 | **LiteLLM** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | 由模型提供商管理凭据 |
 | **Together AI** | ZIP | ✅ 仅 API 验证 | ✅ 支持 | TOGETHER_API_KEY |
@@ -33,7 +34,7 @@
 | **Qdrant** | 向量 | ❌ 手动 | ❌ 无 | 无 |
 | **通用 Markdown** | ZIP | ❌ 手动 | ❌ 无 | 无 |
 
-Requesty、TeamoRouter 和 Straitly 均在本地打包，无需 API 密钥。`upload` 通过聊天请求验证打包后的系统指令，不会创建托管技能，也不会上传参考文件。增强功能会将技能内容和参考文档发送到所选平台。请为对应的平台设置 `REQUESTY_API_KEY`、`TEAMOROUTER_API_KEY` 或 `STRAITLY_API_KEY`。
+Requesty、TeamoRouter、Straitly 和 BF16 均在本地打包，无需 API 密钥。`upload` 通过聊天请求验证打包后的系统指令，不会创建托管技能，也不会上传参考文件。增强功能会将技能内容和参考文档发送到所选平台。请为对应的平台设置 `REQUESTY_API_KEY`、`TEAMOROUTER_API_KEY`、`STRAITLY_API_KEY` 或 `BF16_API_KEY`。
 
 ## 技能模式支持
 
@@ -368,7 +369,7 @@ A：
 - **Gemini：** 如果你需要长上下文（1M token）或 grounding
 - **OpenAI：** 如果你需要向量搜索和语义检索
 - **MiniMax/Kimi/DeepSeek/Qwen：** 适合中文 LLM 生态系统兼容
-- **OpenRouter/Requesty/TeamoRouter/Straitly/Together/Fireworks：** 适合多模型路由或开源模型访问
+- **OpenRouter/Requesty/TeamoRouter/Straitly/BF16/Together/Fireworks：** 适合多模型路由或开源模型访问
 - **Markdown：** 如果你需要通用兼容性或离线使用
 
 **Q：我可以为不同平台增强技能吗？**
