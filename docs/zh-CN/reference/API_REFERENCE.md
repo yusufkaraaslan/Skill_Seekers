@@ -332,7 +332,7 @@ from skill_seekers.cli.adaptors import get_adaptor, ADAPTORS
 print(sorted(ADAPTORS))
 # ['atlas', 'chroma', 'claude', 'deepseek', 'faiss', 'fireworks', 'gemini',
 #  'haystack', 'ibm-bob', 'kimi', 'langchain', 'litellm', 'llama-index', 'markdown',
-#  'minimax', 'openai', 'opencode', 'openrouter', 'pinecone', 'qdrant',
+#  'minimax', 'openai', 'opencode', 'openrouter', 'opper', 'pinecone', 'qdrant',
 #  'qwen', 'requesty', 'teamorouter', 'straitly', 'together', 'weaviate']
 
 adaptor = get_adaptor("claude")
