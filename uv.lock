@@ -6121,6 +6121,9 @@ openai = [
 openrouter = [
     { name = "openai" },
 ]
+opper = [
+    { name = "openai" },
+]
 pinecone = [
     { name = "pinecone" },
 ]
@@ -6259,6 +6262,7 @@ requires-dist = [
     { name = "openai", marker = "extra == 'minimax'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'openai'", specifier = ">=1.76.0" },
     { name = "openai", marker = "extra == 'openrouter'", specifier = ">=1.0.0" },
+    { name = "openai", marker = "extra == 'opper'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'qwen'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'requesty'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'straitly'", specifier = ">=1.0.0" },
@@ -6313,7 +6317,7 @@ requires-dist = [
     { name = "yt-dlp", marker = "extra == 'video'", specifier = ">=2024.12.0" },
     { name = "yt-dlp", marker = "extra == 'video-full'", specifier = ">=2024.12.0" },
 ]
-provides-extras = ["mcp", "gemini", "openai", "minimax", "kimi", "deepseek", "qwen", "openrouter", "requesty", "teamorouter", "straitly", "litellm", "together", "fireworks", "all-llms", "s3", "gcs", "azure", "docx", "epub", "video", "video-full", "chroma", "weaviate", "sentence-transformers", "pinecone", "rag-upload", "all-cloud", "jupyter", "asciidoc", "pptx", "confluence", "notion", "rss", "chat", "browser", "embedding", "ui", "all"]
+provides-extras = ["mcp", "gemini", "openai", "minimax", "kimi", "deepseek", "qwen", "openrouter", "requesty", "teamorouter", "straitly", "opper", "litellm", "together", "fireworks", "all-llms", "s3", "gcs", "azure", "docx", "epub", "video", "video-full", "chroma", "weaviate", "sentence-transformers", "pinecone", "rag-upload", "all-cloud", "jupyter", "asciidoc", "pptx", "confluence", "notion", "rss", "chat", "browser", "embedding", "ui", "all"]
 
 [package.metadata.requires-dev]
 dev = [
