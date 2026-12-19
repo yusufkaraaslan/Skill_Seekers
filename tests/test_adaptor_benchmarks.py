@@ -419,6 +419,7 @@ class TestCrossPlatformPackageSizes(unittest.TestCase):
             "requesty",
             "teamorouter",
             "straitly",
+            "bf16",
             "litellm",
             "together",
             "fireworks",

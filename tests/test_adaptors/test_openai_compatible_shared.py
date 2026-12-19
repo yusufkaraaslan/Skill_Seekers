@@ -21,6 +21,7 @@ from skill_seekers.cli.adaptors.base import SkillMetadata
 
 PLATFORMS = [
     "atlas",
+    "bf16",
     "deepseek",
     "fireworks",
     "kimi",
@@ -39,6 +40,13 @@ PLATFORM_EXPECTED = {
         "model_truthy": True,
         "env_var": "ATLAS_API_KEY",
         "api_base_contains": "atlascloud",
+    },
+    "bf16": {
+        "name": "BF16",
+        "endpoint_contains": "bf16",
+        "model_truthy": True,
+        "env_var": "BF16_API_KEY",
+        "api_base_contains": "bf16",
     },
     "deepseek": {
         "name": "DeepSeek AI",
@@ -335,7 +343,7 @@ class TestOpenAICompatibleAdaptors:
             assert expected["api_base_contains"] in called_args[1]["base_url"].lower()
 
 
-@pytest.mark.parametrize("platform", ["teamorouter", "straitly"])
+@pytest.mark.parametrize("platform", ["teamorouter", "straitly", "bf16"])
 def test_gateway_key_alone_does_not_select_a_provider(platform):
     """Existing pipelines keep the same default until the user selects a gateway."""
     from skill_seekers.cli.agent_client import AgentClient

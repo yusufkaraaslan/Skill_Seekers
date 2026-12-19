@@ -987,6 +987,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | Requesty | ZIP | `--target requesty` |
 | TeamoRouter | ZIP | `--target teamorouter` |
 | Straitly | ZIP | `--target straitly` |
+| BF16 | ZIP | `--target bf16` |
 | [LiteLLM](../features/ENHANCEMENT_MODES.md#litellm) | ZIP | `--target litellm` |
 | Together AI | ZIP | `--target together` |
 | Fireworks AI | ZIP | `--target fireworks` |
