@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - OpenAI-compatible chat providers check for their own credentials before sending instructions. Error messages name the required environment variable. Thanks to @2867297362mjb-sketch, @HashimSyedUBC and @prodmanpd for the provider contributions that led to these shared checks (#498, #500, #506).
 
+- **EPUB chapters** — Books made with Pandoc, Asciidoctor or Sphinx keep their headings, code blocks and simple tables. These tools wrap each chapter in `<section>` or `<div>`, and the whole chapter used to come out as one untitled block of text. Headings no longer run words together around inline code or line breaks. Rebuild affected skills from the original EPUB.
 - **RAG exports** — Standard packaging keeps short passages, including a final instruction below the minimum chunk size. Rebuild affected exports from the original documents. Thanks to @shlokbam for reporting #502 and fixing it in #503.
 - **Skill metadata** — Markdown, Pinecone, OpenCode and marketplace readers now recognize frontmatter delimiters only on their own lines. OpenCode also reads quoted and multiline descriptions consistently. Thanks to @hyofeng for the shared parser (#520).
 - **RSS references** — An `index` tag keeps its articles in `references/index-category.md` alongside the navigation index. Thanks to @Manoj7ar (#519).

@@ -13,6 +13,7 @@ Usage:
 import json
 import logging
 import os
+from itertools import groupby
 
 # Optional dependency guard
 try:
@@ -24,7 +25,8 @@ except ImportError:
     EPUB_AVAILABLE = False
 
 # BeautifulSoup is a core dependency (always available)
-from bs4 import BeautifulSoup, Comment
+from bs4 import BeautifulSoup, Comment, NavigableString, Tag
+from bs4.builder import HTMLTreeBuilder
 
 from .document_skill_builder import DocumentSkillBuilder
 from skill_seekers.cli.scraper_utils import score_code_quality as _score_code_quality
@@ -32,6 +34,10 @@ from skill_seekers.cli.scraper_utils import extract_table_from_html as _extract_
 from skill_seekers.cli.scraper_utils import parse_leading_int as _parse_leading_int
 
 logger = logging.getLogger(__name__)
+
+_HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
+# An element that contains one of these is a wrapper to look inside.
+_STRUCTURAL_TAGS = (*_HEADINGS, "pre", "table")
 
 
 def _check_epub_deps():
@@ -354,16 +360,16 @@ class EpubToSkillConverter(DocumentSkillBuilder):
                 # Some EPUBs have content directly without a body tag
                 body = soup
 
-            # Split by h1/h2 heading boundaries
+            # Split by h1/h2 heading boundaries. Inside wrappers, split at h3-h6 too:
+            # _build_section lists sub-headings ahead of the text they introduce.
             current_heading = None
             current_heading_level = None
             current_elements = []
 
-            for elem in body.children:
-                if not hasattr(elem, "name") or elem.name is None:
-                    continue
-
-                if elem.name in ("h1", "h2"):
+            for elem in _iter_blocks(body):
+                if elem.name in ("h1", "h2") or (
+                    elem.name in _HEADINGS and elem.parent is not body
+                ):
                     # Flush previous section
                     if current_heading is not None or current_elements:
                         section_number += 1
@@ -374,7 +380,7 @@ class EpubToSkillConverter(DocumentSkillBuilder):
                             current_elements,
                         )
                         sections.append(section)
-                    current_heading = elem.get_text(strip=True)
+                    current_heading = " ".join(_text_with_breaks(elem).split())
                     current_heading_level = elem.name
                     current_elements = []
                 else:
@@ -430,6 +436,79 @@ class EpubToSkillConverter(DocumentSkillBuilder):
 # ---------------------------------------------------------------------------
 
 
+def _text_with_breaks(elem) -> str:
+    """Text of a heading or code block, with <br/> as a line break."""
+    for br in elem.find_all("br"):
+        br.replace_with("\n")
+    return elem.get_text()
+
+
+def _code_text(elem) -> str:
+    """Text of a code block. Several <code> children are joined as lines, and anything
+    beside them (footnote marks, whitespace added by the EPUB reader) is left out."""
+    codes = [code for code in elem.find_all("code") if not code.find_parent("code")]
+    return "\n".join(_text_with_breaks(code).strip("\n") for code in codes or [elem])
+
+
+def _iter_blocks(parent, nested=False):
+    """Yield the block elements of ``parent`` in reading order, looking inside wrappers.
+
+    Pandoc, Asciidoctor and Sphinx wrap chapters in <section>/<div> and code in
+    <div>/<figure>, so headings, code and tables are rarely direct children of
+    <body>. Text beside them in a wrapper is yielded as a paragraph.
+    """
+
+    def is_inline(node):
+        return isinstance(node, NavigableString) or (
+            node.name not in HTMLTreeBuilder.DEFAULT_BLOCK_ELEMENTS
+            and not node.find(_STRUCTURAL_TAGS)
+        )
+
+    for inline, group in groupby(list(parent.children), key=is_inline):
+        if inline and nested:
+            yield from _paragraph(*group)
+            continue
+        for node in group:
+            if isinstance(node, NavigableString):
+                continue
+            if nested and node.name == "table":
+                if caption := node.find("caption", recursive=False):
+                    yield from _paragraph(caption.extract())
+                yield from [node] if _is_data_table(node) else _paragraph(node)
+            elif node.name not in _STRUCTURAL_TAGS and node.find(_STRUCTURAL_TAGS):
+                yield from _iter_blocks(node, nested=True)
+            else:
+                yield node
+
+
+def _paragraph(*nodes):
+    """Yield the nodes as one <p>, or nothing if they hold no text."""
+    paragraph = Tag(name="p")
+    paragraph.extend(nodes)
+    if paragraph.get_text(strip=True):
+        yield paragraph
+
+
+def _is_data_table(table) -> bool:
+    """Whether extracting this table keeps every word once, in order.
+
+    Layout tables, nested tables and tables with several header rows or a
+    footer don't fit headers + rows, so they stay prose.
+    """
+    first_row = table.find("tr") or table
+    has_header = table.find("thead") or (table.find("th") and not first_row.find("td"))
+    if table.find(_STRUCTURAL_TAGS) or not has_header:
+        return False
+    for cell in table.find_all(["th", "td"]):
+        cell.string = " ".join(cell.get_text(separator=" ").split())
+    data = _extract_table_from_html(table)
+    grid = [data["headers"], *data["rows"]] if data else []
+    text = " ".join(cell for row in grid for cell in row)
+    same_width = len({len(row) for row in grid}) == 1 and len(grid[0]) > 1
+    same_words = text.split() == table.get_text(separator=" ").split()
+    return len(grid) > 1 and same_width and same_words and "|" not in text
+
+
 def _build_section(
     section_number: int,
     heading: str | None,
@@ -461,7 +540,7 @@ def _build_section(
 
         # Sub-headings (h3, h4, h5, h6) within the section
         if tag in ("h3", "h4", "h5", "h6"):
-            sub_text = elem.get_text(strip=True)
+            sub_text = " ".join(_text_with_breaks(elem).split())
             if sub_text:
                 sub_headings.append({"level": tag, "text": sub_text})
             continue
@@ -469,9 +548,7 @@ def _build_section(
         # Code blocks
         if tag == "pre" or (tag == "code" and elem.find_parent("pre") is None):
             code_elem = elem.find("code") if tag == "pre" else elem
-            code_text = code_elem.get_text() if code_elem else elem.get_text()
-
-            code_text = code_text.strip()
+            code_text = _code_text(elem).strip()
             if code_text:
                 # Try to detect language from class attribute
                 classes = (code_elem or elem).get("class", [])
