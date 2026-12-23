@@ -16,6 +16,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from bs4 import BeautifulSoup
+
 
 # Conditional import (same pattern as test_word_scraper.py)
 try:
@@ -1620,6 +1622,118 @@ class TestEpubEdgeCases(unittest.TestCase):
         soup3 = BeautifulSoup(html3, "html.parser")
         section3 = _build_section(1, "EPUB 3 Chapter", "h1", list(soup3.children))
         self.assertIn("EPUB 3 content", section3["text"])
+
+
+class TestEpubWrappedChapters(unittest.TestCase):
+    """Chapters whose content sits inside <section>/<div> wrappers (no ebooklib needed)."""
+
+    def setUp(self):
+        if not IMPORT_OK:
+            self.skipTest("epub_scraper not importable")
+
+    def _extract(self, body):
+        item = MagicMock()
+        item.get_type.return_value = 9
+        item.get_content.return_value = f"<html><body>{body}</body></html>".encode()
+        book = MagicMock(spine=[("ch1", "yes")])
+        book.get_item_with_id.return_value = item
+        with patch("skill_seekers.cli.epub_scraper.ebooklib", create=True) as lib:
+            lib.ITEM_DOCUMENT = 9
+            return EpubToSkillConverter({"name": "test"})._extract_spine_content(book)
+
+    def test_wrapped_chapter_matches_flat_chapter(self):
+        """Pandoc, Asciidoctor and Sphinx markup extracts like the same content unwrapped."""
+        code = '<pre><code class="language-python">def f():\n    return 1</code></pre>'
+        table = (
+            "<table><tr><th>Option</th><th>Use</th></tr><tr><td>-v</td><td>Log</td></tr></table>"
+        )
+        flat = f"<h1>Setup</h1><p>Intro.</p>{code}<h2>Options</h2><p>All options.</p>{table}"
+        sections = self._extract(flat)
+        self.assertEqual([s["heading"] for s in sections], ["Setup", "Options"])
+        self.assertEqual(sections[0]["code_samples"][0]["code"], "def f():\n    return 1")
+        self.assertEqual(
+            sections[1]["tables"], [{"headers": ["Option", "Use"], "rows": [["-v", "Log"]]}]
+        )
+
+        pandoc = (
+            '<section id="setup" class="level1"><h1>Setup</h1><p>Intro.</p>'
+            f'<div class="sourceCode">{code}</div>'
+            '<section id="options" class="level2"><h2>Options</h2><p>All options.</p>'
+            f"{table}</section></section>"
+        )
+        self.assertEqual(self._extract(pandoc), sections)
+        self.assertEqual(self._extract(f"<div><div>{pandoc}</div></div>"), sections)
+
+    def test_wrapped_sub_headings_stay_with_their_text(self):
+        sections = self._extract(
+            "<section><h2>Options</h2><p>Intro.</p>"
+            "<section><h3>Input</h3><p>Reads.</p><pre>in</pre></section>"
+            "<section><h3>Output</h3><p>Writes.</p></section></section>"
+        )
+        self.assertEqual(
+            [(s["heading_level"], s["heading"], s["text"]) for s in sections],
+            [("h2", "Options", "Intro."), ("h3", "Input", "Reads."), ("h3", "Output", "Writes.")],
+        )
+        self.assertEqual(sections[1]["code_samples"][0]["code"], "in")
+
+    def test_inline_text_beside_wrapped_code_stays_whole(self):
+        sections = self._extract(
+            "<h1>Steps</h1><ol><li><span>Run</span> <code>make</code> <span>now</span>"
+            "<pre>make all</pre>then check.</li><li><p>Restart.</p></li></ol>"
+        )
+        self.assertEqual(len(sections), 1)
+        self.assertEqual(
+            sections[0]["text"].split("\n\n"), ["Run make now", "then check.", "Restart."]
+        )
+        self.assertEqual([c["code"] for c in sections[0]["code_samples"]], ["make all"])
+
+    def test_wrapped_table_cells_keep_word_breaks(self):
+        sections = self._extract(
+            "<div><h1>T</h1><table><caption>Table 1. Flags</caption>"
+            "<thead><tr><th>Flag</th><th>Use</th></tr></thead>"
+            "<tbody><tr><td>the <code>--stat</code> flag</td><td><p>One</p><p>Two</p></td></tr>"
+            "</tbody></table></div>"
+        )
+        self.assertEqual(sections[0]["text"], "Table 1. Flags")
+        self.assertEqual(
+            sections[0]["tables"],
+            [{"headers": ["Flag", "Use"], "rows": [["the --stat flag", "One Two"]]}],
+        )
+
+    def test_wrapped_tables_that_would_lose_text_stay_prose(self):
+        head, row = "<tr><th>A</th><th>B</th></tr>", "<tr><td>1</td><td>2</td></tr>"
+        tables = {
+            "two header rows": f"<thead>{head}{head}</thead><tbody>{row}</tbody>",
+            "two bodies": f"<thead>{head}</thead><tbody>{row}</tbody><tbody>{row}</tbody>",
+            "footer": f"<thead>{head}</thead><tbody>{row}</tbody><tfoot>{row}</tfoot>",
+            "nested": f"{head}<tr><td>1</td><td><table>{head}{row}</table></td></tr>",
+            "code in cell": f"{head}<tr><td>1</td><td><pre>x = 2</pre></td></tr>",
+            "layout": f"{row}{row}",
+            "pipe": f"{head}<tr><td>a|b</td><td>2</td></tr>",
+        }
+        for name, inner in tables.items():
+            with self.subTest(name):
+                html = f"<div><h1>T</h1><table>{inner}</table></div>"
+                expected = BeautifulSoup(inner, "html.parser").get_text(" ", strip=True)
+                (section,) = self._extract(html)
+                self.assertEqual((section["text"], section["tables"]), (expected, []))
+
+    def test_heading_and_code_line_breaks(self):
+        sections = self._extract(
+            "<h1>Chapter 1<br/>Using <code>uv</code> well</h1>"
+            "<pre><code>uv sync<br/>uv run app</code><a href='#n1'><sup>1</sup></a></pre>"
+            "<pre>\n      <code>if x:</code>\n      <br/>\n      <code>    y()</code>\n    </pre>"
+        )
+        self.assertEqual(sections[0]["heading"], "Chapter 1 Using uv well")
+        self.assertEqual(
+            [c["code"] for c in sections[0]["code_samples"]],
+            ["uv sync\nuv run app", "if x:\n    y()"],
+        )
+
+    def test_flat_chapter_with_loose_text_is_unchanged(self):
+        (section,) = self._extract("<h1>T</h1>Run <code>uv</code> now <img src='a.png'/> ok")
+        self.assertEqual([c["code"] for c in section["code_samples"]], ["uv"])
+        self.assertEqual(len(section["images"]), 1)
 
 
 class TestEpubExtractionReal(unittest.TestCase):
