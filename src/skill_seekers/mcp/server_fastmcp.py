@@ -883,7 +883,7 @@ async def package_skill(
 
 
 @safe_tool_decorator(
-    description="Upload a package or validate its instructions. Targets such as teamorouter, straitly and litellm use chat validation without creating a hosted skill."
+    description="Upload a package or validate its instructions. Targets such as teamorouter, straitly, aigrow and litellm use chat validation without creating a hosted skill."
 )
 async def upload_skill(
     skill_zip: str,
@@ -919,7 +919,7 @@ async def upload_skill(
 
 
 @safe_tool_decorator(
-    description="Enhance SKILL.md with a local coding agent by default. For a provider request, set mode=api and select a target such as teamorouter, straitly or litellm. An optional model overrides the gateway default."
+    description="Enhance SKILL.md with a local coding agent by default. For a provider request, set mode=api and select a target such as teamorouter, straitly, aigrow or litellm. An optional model overrides the gateway default."
 )
 async def enhance_skill(
     skill_dir: str,
