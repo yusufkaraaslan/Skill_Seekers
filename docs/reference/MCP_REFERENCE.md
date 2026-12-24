@@ -355,7 +355,7 @@ upload_skill(skill_zip="output/react.zip", target="claude")
 
 #### enhance_skill
 
-Pass `skill_dir` for the folder containing `SKILL.md`. The default `mode="local"` uses a local coding agent, even when a provider is configured. With `mode="api"`, the provider receives instructions and reference material. Set `target` explicitly for `teamorouter`, `straitly` or `litellm` and use `model` to override the gateway default. Use server-side credentials where possible. LiteLLM can use the routed provider's credentials.
+Pass `skill_dir` for the folder containing `SKILL.md`. The default `mode="local"` uses a local coding agent, even when a provider is configured. With `mode="api"`, the provider receives instructions and reference material. Set `target` explicitly for `teamorouter`, `straitly`, `aigrow` or `litellm` and use `model` to override the gateway default. Use server-side credentials where possible. LiteLLM can use the routed provider's credentials.
 
 ```python
 enhance_skill(skill_dir="output/react")

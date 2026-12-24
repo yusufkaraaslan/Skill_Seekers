@@ -43,6 +43,7 @@ on:
           - requesty
           - teamorouter
           - straitly
+          - aigrow
           - litellm
           - together
           - fireworks

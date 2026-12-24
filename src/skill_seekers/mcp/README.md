@@ -150,7 +150,7 @@ Package skill for Markdown: output/react/ with target markdown
 
 ### 5. `upload_skill`
 
-Pass `skill_zip` with the package path and choose a supported `target`. For TeamoRouter, Straitly and LiteLLM this sends packaged instructions for chat validation. It creates no hosted skill. Other providers may return an upload ID or URL.
+Pass `skill_zip` with the package path and choose a supported `target`. For TeamoRouter, Straitly, AIGROW and LiteLLM this sends packaged instructions for chat validation. It creates no hosted skill. Other providers may return an upload ID or URL.
 
 ### 6. `enhance_skill`
 

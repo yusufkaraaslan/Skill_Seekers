@@ -335,7 +335,7 @@ print(sorted(ADAPTORS))
 # ['atlas', 'chroma', 'claude', 'deepseek', 'faiss', 'fireworks', 'gemini',
 #  'haystack', 'ibm-bob', 'kimi', 'langchain', 'litellm', 'llama-index', 'markdown',
 #  'minimax', 'openai', 'opencode', 'openrouter', 'pinecone', 'qdrant',
-#  'qwen', 'requesty', 'teamorouter', 'straitly', 'together', 'weaviate']
+#  'qwen', 'requesty', 'teamorouter', 'straitly', 'aigrow', 'together', 'weaviate']
 
 adaptor = get_adaptor("claude")
 
