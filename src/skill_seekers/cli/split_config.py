@@ -115,10 +115,11 @@ class ConfigSplitter:
             )
 
             # Update URL patterns to focus on this category
-            url_patterns = new_config.get("url_patterns", {})
+            # Copy both levels: appending in place would leak into the other categories
+            url_patterns = dict(new_config.get("url_patterns", {}))
 
             # Add category keywords to includes
-            includes = url_patterns.get("include", [])
+            includes = list(url_patterns.get("include", []))
             for keyword in keywords:
                 if keyword.startswith("/"):
                     includes.append(keyword)
