@@ -18,6 +18,7 @@ Complete feature support across all platforms and skill modes.
 | **Requesty** | ZIP | ✅ API validation only | ✅ Yes | REQUESTY_API_KEY (validation/enhancement) |
 | **TeamoRouter** | ZIP | ✅ API validation only | ✅ Yes | TEAMOROUTER_API_KEY (validation/enhancement) |
 | **Straitly** | ZIP | ✅ API validation only | ✅ Yes | STRAITLY_API_KEY (validation/enhancement) |
+| **MartLLM** | ZIP | ✅ API validation only | ✅ Yes | MARTLLM_API_KEY (validation/enhancement) |
 | **Atlas Cloud** | ZIP | ✅ API validation only | ✅ Yes | ATLAS_API_KEY (validation/enhancement) |
 | **LiteLLM** | ZIP | ✅ API validation only | ✅ Yes | Routed provider credentials |
 | **Together AI** | ZIP | ✅ API validation only | ✅ Yes | TOGETHER_API_KEY |
@@ -33,7 +34,7 @@ Complete feature support across all platforms and skill modes.
 | **Qdrant** | Vectors | ❌ Manual | ❌ None | None |
 | **Generic Markdown** | ZIP | ❌ Manual | ❌ None | None |
 
-Requesty, TeamoRouter and Straitly package locally without a key. With `upload`, the gateway receives the packaged system instructions for a chat validation request. The reference files stay local and no hosted skill is created. Enhancement sends instructions and reference documentation to the selected provider. Use `REQUESTY_API_KEY`, `TEAMOROUTER_API_KEY` or `STRAITLY_API_KEY` for provider calls.
+Requesty, TeamoRouter, Straitly and MartLLM package locally without a key. With `upload`, the gateway receives the packaged system instructions for a chat validation request. The reference files stay local and no hosted skill is created. Enhancement sends instructions and reference documentation to the selected provider. Use `REQUESTY_API_KEY`, `TEAMOROUTER_API_KEY`, `STRAITLY_API_KEY` or `MARTLLM_API_KEY` for provider calls.
 
 ## Skill Mode Support
 
@@ -368,7 +369,7 @@ A:
 - **Gemini:** Choose if you need long context (1M tokens) or grounding
 - **OpenAI:** Choose if you need vector search and semantic retrieval
 - **MiniMax/Kimi/DeepSeek/Qwen:** Choose for Chinese LLM ecosystem compatibility
-- **OpenRouter/Requesty/TeamoRouter/Straitly/Together/Fireworks:** Choose for multi-model routing or open-source model access
+- **OpenRouter/Requesty/TeamoRouter/Straitly/MartLLM/Together/Fireworks:** Choose for multi-model routing or open-source model access
 - **Markdown:** Choose for universal compatibility or offline use
 
 **Q: Can I enhance a skill for different platforms?**

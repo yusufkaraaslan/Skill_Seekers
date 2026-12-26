@@ -192,7 +192,7 @@ skill-seekers package output/react --target llama-index # → LlamaIndex TextNod
 skill-seekers package output/react --target ibm-bob     # → IBM Bob skill directory
 ```
 
-**LLM प्लेटफ़ॉर्म (16):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
+**LLM प्लेटफ़ॉर्म (17):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `martllm` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG और वेक्टर (8):** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **अन्य (2):** `atlas` · `ibm-bob`
 
