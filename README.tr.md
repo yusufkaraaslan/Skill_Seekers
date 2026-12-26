@@ -192,7 +192,7 @@ skill-seekers package output/react --target llama-index # → LlamaIndex TextNod
 skill-seekers package output/react --target ibm-bob     # → IBM Bob skill dizini
 ```
 
-**LLM platformları (16):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
+**LLM platformları (17):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `martllm` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG ve vektör (8):** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **Diğer (2):** `atlas` · `ibm-bob`
 

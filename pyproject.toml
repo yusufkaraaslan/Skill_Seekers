@@ -130,6 +130,11 @@ straitly = [
     "openai>=1.0.0",
 ]
 
+# MartLLM support (uses OpenAI-compatible API)
+martllm = [
+    "openai>=1.0.0",
+]
+
 # LiteLLM support (SDK routing to 100+ providers, or a LiteLLM proxy)
 litellm = [
     "litellm>=1.97.0,<1.106.0",

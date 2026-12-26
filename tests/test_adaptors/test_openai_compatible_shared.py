@@ -29,6 +29,7 @@ PLATFORMS = [
     "requesty",
     "teamorouter",
     "straitly",
+    "martllm",
     "together",
 ]
 
@@ -88,6 +89,13 @@ PLATFORM_EXPECTED = {
         "model_truthy": True,
         "env_var": "TEAMOROUTER_API_KEY",
         "api_base_contains": "teamorouter",
+    },
+    "martllm": {
+        "name": "MartLLM",
+        "endpoint_contains": "martllm",
+        "model_truthy": True,
+        "env_var": "MARTLLM_API_KEY",
+        "api_base_contains": "martllm",
     },
     "straitly": {
         "name": "Straitly",
@@ -335,7 +343,7 @@ class TestOpenAICompatibleAdaptors:
             assert expected["api_base_contains"] in called_args[1]["base_url"].lower()
 
 
-@pytest.mark.parametrize("platform", ["teamorouter", "straitly"])
+@pytest.mark.parametrize("platform", ["teamorouter", "straitly", "martllm"])
 def test_gateway_key_alone_does_not_select_a_provider(platform):
     """Existing pipelines keep the same default until the user selects a gateway."""
     from skill_seekers.cli.agent_client import AgentClient

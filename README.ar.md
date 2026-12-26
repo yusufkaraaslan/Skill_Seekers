@@ -190,7 +190,7 @@ skill-seekers package output/react --target llama-index # → عُقد TextNodes
 skill-seekers package output/react --target ibm-bob     # → مجلد مهارة IBM Bob
 ```
 
-**منصات نماذج اللغة (16):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `litellm` · `together` · `fireworks` · `markdown`
+**منصات نماذج اللغة (17):** `claude` · `gemini` · `openai` · `minimax` · `opencode` · `kimi` · `deepseek` · `qwen` · `openrouter` · `requesty` · `teamorouter` · `straitly` · `martllm` · `litellm` · `together` · `fireworks` · `markdown`
 **RAG والقواعد الشعاعية (8):** `langchain` · `llama-index` · `haystack` · `chroma` · `faiss` · `weaviate` · `qdrant` · `pinecone`
 **أخرى (2):** `atlas` · `ibm-bob`
 

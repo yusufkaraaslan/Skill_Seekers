@@ -207,6 +207,7 @@ skill-seekers create <source>
 | Requesty     | `https://router.requesty.ai/v1`       |
 | TeamoRouter  | `https://api.teamorouter.com/v1`      |
 | Straitly     | `https://api.straitly.ai/v1`          |
+| MartLLM      | `https://api.martllm.com/v1`          |
 | Groq         | `https://api.groq.com/openai/v1`      |
 | Cerebras     | `https://api.cerebras.ai/v1`          |
 | Mistral      | `https://api.mistral.ai/v1`           |
