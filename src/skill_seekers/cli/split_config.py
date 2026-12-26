@@ -115,10 +115,11 @@ class ConfigSplitter:
             )
 
             # Update URL patterns to focus on this category
-            url_patterns = new_config.get("url_patterns", {})
+            # Copy both levels: appending in place would leak into the other categories
+            url_patterns = dict(new_config.get("url_patterns", {}))
 
             # Add category keywords to includes
-            includes = url_patterns.get("include", [])
+            includes = list(url_patterns.get("include", []))
             for keyword in keywords:
                 if keyword.startswith("/"):
                     includes.append(keyword)
@@ -226,12 +227,21 @@ class ConfigSplitter:
         """Create a router config that references sub-skills"""
         router_name = self.config.get("split_config", {}).get("router_name", self.base_name)
 
+        url_patterns = self.config.get("url_patterns", {})
+        if "url_patterns" in self.config:
+            # The router covers every sub-skill's include paths. A sub-skill without any is
+            # unrestricted, so then the source config's (empty) include list is kept.
+            lists = [c.get("url_patterns", {}).get("include") for c in sub_configs]
+            if lists and all(lists):
+                includes = list(dict.fromkeys(p for paths in lists for p in paths))
+                url_patterns = {**url_patterns, "include": includes}
+
         router_config = {
             "name": router_name,
             "description": self.config.get("description", ""),
             "base_url": self.config["base_url"],
             "selectors": self.config["selectors"],
-            "url_patterns": self.config.get("url_patterns", {}),
+            "url_patterns": url_patterns,
             "rate_limit": self.config.get("rate_limit", DEFAULTS["scraping"]["rate_limit"]),
             "max_pages": 500,  # Router only needs overview pages (intentional fixed limit)
             "_router": True,
