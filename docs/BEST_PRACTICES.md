@@ -458,6 +458,7 @@ Skill Seekers supports **18 source types**. Here are tips for getting the best r
 ### Jupyter Notebooks
 - Ensure notebooks are saved (unsaved cell outputs won't be captured)
 - Both code cells and markdown cells are extracted
+- Fence code examples in Markdown cells with backticks or tildes to keep comments like `# Step 1` inside the example
 
 ### OpenAPI/Swagger Specs
 - Both YAML and JSON specs are supported (OpenAPI 3.x and Swagger 2.0)

@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 # Optional dependency guard
@@ -30,6 +31,7 @@ except ImportError:
 
 from .document_skill_builder import DocumentSkillBuilder
 from skill_seekers.cli.scraper_utils import score_code_quality
+from skill_seekers.cli.skill_markdown import fenced_code
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +200,27 @@ def infer_description_from_notebook(metadata: dict | None = None, name: str = ""
         if name
         else "Use when referencing this notebook documentation"
     )
+
+
+def _markdown_blocks(source: str) -> Iterator[tuple[str, str | None]]:
+    """Yield prose lines (language None) or whole examples (empty language if unlabelled)."""
+    marker = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+    lines = iter(source.split("\n"))
+    for line in lines:
+        opening = marker.match(line)
+        if not opening or (opening[1].startswith("`") and "`" in opening[2]):
+            yield line, None
+            continue
+
+        fence, info = opening.groups()
+        body = []
+        for content in lines:
+            closing = marker.match(content)
+            if closing and closing[1].startswith(fence) and not closing[2].strip():
+                break
+            body.append(content)
+        language = info.split()
+        yield "\n".join(body).strip(), language[0] if language else ""
 
 
 class JupyterToSkillConverter(DocumentSkillBuilder):
@@ -410,89 +433,50 @@ class JupyterToSkillConverter(DocumentSkillBuilder):
         """Parse a markdown cell, splitting by heading boundaries."""
         if not source.strip():
             return []
-        lines = source.split("\n")
         sections: list[dict] = []
-        current_heading = current_heading_level = ""
-        current_lines: list[str] = []
+        heading, level = "", "h1"
+        prose: list[str] = []
+        samples: list[dict] = []
 
-        for line in lines:
-            heading_match = re.match(r"^(#{1,6})\s+(.+)", line)
-            if heading_match:
-                if current_heading or current_lines:
-                    sections.append(
-                        self._build_markdown_section(
-                            current_heading,
-                            current_heading_level,
-                            current_lines,
-                            cell_index,
-                            tags,
-                            notebook_name,
-                        )
-                    )
-                current_heading = heading_match.group(2).strip()
-                current_heading_level = f"h{len(heading_match.group(1))}"
-                current_lines = []
-            else:
-                current_lines.append(line)
-
-        if current_heading or current_lines:
+        def finish_section() -> None:
             sections.append(
-                self._build_markdown_section(
-                    current_heading,
-                    current_heading_level,
-                    current_lines,
-                    cell_index,
-                    tags,
-                    notebook_name,
-                )
+                {
+                    "section_number": 0,
+                    "heading": heading,
+                    "heading_level": level,
+                    "text": "\n".join(prose).strip(),
+                    "headings": [],
+                    "code_samples": samples,
+                    "tables": [],
+                    "images": [],
+                    "cell_type": "markdown",
+                    "cell_index": cell_index,
+                    "tags": tags,
+                    "source_notebook": notebook_name,
+                }
             )
-        return sections
 
-    def _build_markdown_section(
-        self,
-        heading: str,
-        heading_level: str,
-        lines: list[str],
-        cell_index: int,
-        tags: list[str],
-        notebook_name: str,
-    ) -> dict:
-        """Build a section dict from parsed markdown content."""
-        text = "\n".join(lines).strip()
-        code_samples = []
-        code_block_pattern = re.compile(r"```(\w*)\n(.*?)```", re.DOTALL)
-        for match in code_block_pattern.finditer(text):
-            lang, code = match.group(1) or "", match.group(2).strip()
-            if code:
-                code_samples.append(
-                    {
-                        "code": code,
-                        "language": lang,
-                        "quality_score": score_code_quality(code, notebook_mode=True),
-                    }
-                )
-        prose_text = code_block_pattern.sub("", text).strip()
-        sub_headings = []
-        for line in lines:
-            sub_match = re.match(r"^(#{3,6})\s+(.+)", line)
-            if sub_match:
-                sub_text = sub_match.group(2).strip()
-                if sub_text:
-                    sub_headings.append({"level": f"h{len(sub_match.group(1))}", "text": sub_text})
-        return {
-            "section_number": 0,
-            "heading": heading,
-            "heading_level": heading_level or "h1",
-            "text": prose_text,
-            "headings": sub_headings,
-            "code_samples": code_samples,
-            "tables": [],
-            "images": [],
-            "cell_type": "markdown",
-            "cell_index": cell_index,
-            "tags": tags,
-            "source_notebook": notebook_name,
-        }
+        for text, language in _markdown_blocks(source):
+            if language is not None:
+                if text:
+                    samples.append(
+                        {
+                            "code": text,
+                            "language": language,
+                            "quality_score": score_code_quality(text, notebook_mode=True),
+                        }
+                    )
+                prose.append("")
+            elif match := re.match(r"^(#{1,6})\s+(.+)", text):
+                if heading or prose:
+                    finish_section()
+                heading, level = match[2].strip(), f"h{len(match[1])}"
+                prose, samples = [], []
+            else:
+                prose.append(text)
+
+        finish_section()
+        return sections
 
     def _parse_code_cell(
         self, cell: dict, cell_index: int, language: str, tags: list[str], notebook_name: str
@@ -777,7 +761,7 @@ class JupyterToSkillConverter(DocumentSkillBuilder):
             ec = code.get("execution_count")
             if ec:
                 f.write(f"**In [{ec}]:**\n\n")
-            f.write(f"```{code.get('language', '')}\n{code['code']}\n```\n\n")
+            f.write(fenced_code(code["code"], code.get("language", "")) + "\n\n")
         if section.get("output_text"):
             f.write(f"**Output:**\n\n```\n{section['output_text']}\n```\n\n")
         for err in section.get("output_errors", []):
@@ -910,9 +894,9 @@ class JupyterToSkillConverter(DocumentSkillBuilder):
                         ec = c.get("execution_count")
                         label = f"In [{ec}]" if ec else f"Example {i}"
                         code_text = c.get("code", "")
-                        f.write(f"**{label}** (Quality: {quality:.1f}/10):\n\n```{lang}\n")
-                        f.write(code_text[:500] + ("\n..." if len(code_text) > 500 else ""))
-                        f.write("\n```\n\n")
+                        f.write(f"**{label}** (Quality: {quality:.1f}/10):\n\n")
+                        preview = code_text[:500] + ("\n..." if len(code_text) > 500 else "")
+                        f.write(fenced_code(preview, lang) + "\n\n")
 
             f.write("## 📊 Notebook Statistics\n\n")
             f.write(f"- **Total Sections**: {total_sections}\n")
