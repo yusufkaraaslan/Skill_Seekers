@@ -1000,14 +1000,12 @@ GitHub issues related to this topic:
         """Create router configuration"""
         routing_keywords = self.extract_routing_keywords()
 
-        # The router covers every sub-skill's include paths, not only the first one's
+        # The router covers every sub-skill's include paths, not only the first one's.
+        # An empty include list means no restriction, so one unrestricted sub-skill empties it.
         url_patterns = self.base_config.get("url_patterns", {})
-        includes = [
-            path
-            for config in self.configs
-            for path in (config.get("url_patterns") or {}).get("include", [])
-        ]
-        if includes:
+        lists = [(config.get("url_patterns") or {}).get("include") for config in self.configs]
+        if any(lists):
+            includes = [p for paths in lists for p in paths] if all(lists) else []
             url_patterns = {**(url_patterns or {}), "include": list(dict.fromkeys(includes))}
 
         router_config = {

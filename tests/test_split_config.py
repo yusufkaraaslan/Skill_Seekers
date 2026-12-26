@@ -57,3 +57,27 @@ def test_routers_cover_every_category(tmp_path, base):
     for config in (router, generated):
         assert sorted(config["url_patterns"]["include"]) == expected
         assert config["url_patterns"]["exclude"] == ["/old/"]
+
+
+def test_routers_stay_unrestricted_if_a_category_is(tmp_path):
+    config_path = tmp_path / "docs.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "name": "docs",
+                "base_url": "https://example.com/",
+                "selectors": {},
+                "url_patterns": {"include": [], "exclude": ["/old/"]},
+                "categories": {"api": ["/api/"], "other": ["intro"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    splitter = ConfigSplitter(str(config_path), "router")
+
+    router, *children = splitter.split()
+    paths = splitter.save_configs(children, tmp_path / "split")
+    generated = RouterGenerator([str(p) for p in paths]).create_router_config()
+
+    for config in (router, generated):
+        assert config["url_patterns"] == {"include": [], "exclude": ["/old/"]}

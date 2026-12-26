@@ -229,12 +229,12 @@ class ConfigSplitter:
 
         url_patterns = self.config.get("url_patterns", {})
         if "url_patterns" in self.config:
-            # The router covers every sub-skill's include paths
-            includes = [
-                p for c in sub_configs for p in c.get("url_patterns", {}).get("include", [])
-            ]
-            if includes:
-                url_patterns = {**url_patterns, "include": list(dict.fromkeys(includes))}
+            # The router covers every sub-skill's include paths. A sub-skill without any is
+            # unrestricted, so then the source config's (empty) include list is kept.
+            lists = [c.get("url_patterns", {}).get("include") for c in sub_configs]
+            if lists and all(lists):
+                includes = list(dict.fromkeys(p for paths in lists for p in paths))
+                url_patterns = {**url_patterns, "include": includes}
 
         router_config = {
             "name": router_name,
