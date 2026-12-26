@@ -1000,6 +1000,16 @@ GitHub issues related to this topic:
         """Create router configuration"""
         routing_keywords = self.extract_routing_keywords()
 
+        # The router covers every sub-skill's include paths, not only the first one's
+        url_patterns = self.base_config.get("url_patterns", {})
+        includes = [
+            path
+            for config in self.configs
+            for path in (config.get("url_patterns") or {}).get("include", [])
+        ]
+        if includes:
+            url_patterns = {**(url_patterns or {}), "include": list(dict.fromkeys(includes))}
+
         router_config = {
             "name": self.router_name,
             "description": self.base_config.get(
@@ -1008,7 +1018,7 @@ GitHub issues related to this topic:
             ),
             "base_url": self.base_config["base_url"],
             "selectors": self.base_config.get("selectors", {}),
-            "url_patterns": self.base_config.get("url_patterns", {}),
+            "url_patterns": url_patterns,
             "rate_limit": self.base_config.get("rate_limit", DEFAULTS["scraping"]["rate_limit"]),
             "max_pages": 500,  # Router only scrapes overview pages (intentional fixed limit)
             "_router": True,

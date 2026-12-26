@@ -227,12 +227,21 @@ class ConfigSplitter:
         """Create a router config that references sub-skills"""
         router_name = self.config.get("split_config", {}).get("router_name", self.base_name)
 
+        url_patterns = self.config.get("url_patterns", {})
+        if "url_patterns" in self.config:
+            # The router covers every sub-skill's include paths
+            includes = [
+                p for c in sub_configs for p in c.get("url_patterns", {}).get("include", [])
+            ]
+            if includes:
+                url_patterns = {**url_patterns, "include": list(dict.fromkeys(includes))}
+
         router_config = {
             "name": router_name,
             "description": self.config.get("description", ""),
             "base_url": self.config["base_url"],
             "selectors": self.config["selectors"],
-            "url_patterns": self.config.get("url_patterns", {}),
+            "url_patterns": url_patterns,
             "rate_limit": self.config.get("rate_limit", DEFAULTS["scraping"]["rate_limit"]),
             "max_pages": 500,  # Router only needs overview pages (intentional fixed limit)
             "_router": True,

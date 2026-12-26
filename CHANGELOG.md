@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Category splits keep their own URL patterns** — `split_config` with the `category` or `router` strategy no longer copies every category's include paths into all sub-configs and the router.
+- **Category splits keep their own URL patterns** — `split_config` with the `category` or `router` strategy no longer copies every category's include paths into all sub-configs. The split router and `generate_router` include the paths of every sub-skill.
 - MCP `install_skill` uses the path from the package report. If provider validation or upload fails, it still attempts the requested marketplaces and reports which steps failed. Use `dry_run=true` with a local config to preview its marketplace list.
 - The [Actions template](templates/github-actions/update-skills.yml) passes the source to `create --output` and the selected target to `package`. It uses the reported package path and checks that the file exists before creating an update PR. Thanks to [@2867297362mjb-sketch](https://github.com/2867297362mjb-sketch) for adding the TeamoRouter choice in [#498](https://github.com/yusufkaraaslan/Skill_Seekers/pull/498).
 - MCP `enhance_skill(mode="local")` explicitly selects the local agent, including when an API provider is configured. A local request no longer requires an API-capable package target.
