@@ -139,6 +139,7 @@ To teach Codex the [Skill Seekers workflow](skills/skill-seekers/SKILL.md) itsel
 | `aider` | `~/.aider/skills/` | Global |
 | `continue` | `~/.continue/skills/` | Global |
 | `kimi-code` | `~/.kimi/skills/` | Global |
+| `rovo` | `~/.rovo/skills/` | Global |
 
 `install-agent --agent all` tries every registered destination, including global directories. The web app's **Install to CLI** action uses the [detected CLI locations](docs/guides/WEB_UI.md#install-organize-and-recover).
 

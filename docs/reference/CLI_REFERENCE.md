@@ -748,6 +748,9 @@ skill-seekers install-agent SKILL_DIRECTORY --agent AGENT [options]
 # Preview the project-specific Codex destination
 skill-seekers install-agent output/project-guides --agent codex --dry-run
 
+# Install a personal skill for Rovo CLI under ~/.rovo/skills/
+skill-seekers install-agent output/react/ --agent rovo
+
 # Install to Cursor
 skill-seekers install-agent output/react/ --agent cursor
 
