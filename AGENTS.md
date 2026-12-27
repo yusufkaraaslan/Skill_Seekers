@@ -218,6 +218,7 @@ skill-seekers enhance <directory>          # AI-powered enhancement
 skill-seekers package <directory>          # Package skill for target platform
 skill-seekers upload <file>                # Upload skill to target platform
 skill-seekers install <source>             # One-command workflow (scrape + enhance + package + upload)
+skill-seekers install-agent <dir> --agent rovo  # Install a personal Rovo CLI skill under ~/.rovo/skills/
 
 # Utilities
 skill-seekers estimate <source>            # Estimate page count before scraping

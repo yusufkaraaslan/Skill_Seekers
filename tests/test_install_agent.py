@@ -83,6 +83,7 @@ class TestAgentPathMapping:
         assert "kilo" in agents
         assert "continue" in agents
         assert "kimi-code" in agents
+        assert "rovo" in agents
         assert "bob" in agents
         assert sorted(agents) == agents  # Should be sorted
 
@@ -729,6 +730,29 @@ def test_cli_reports_frontmatter_destination(tmp_path, monkeypatch, capsys, agen
     assert "skills/demo-opencode" not in output
     assert "Installing skill: demo-opencode" not in output
     assert "Installing skill to all agents: demo-opencode" not in output
+
+
+def test_rovo_installs_personal_skill(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "demo-package"
+    (source / "references").mkdir(parents=True)
+    (source / "SKILL.md").write_text("---\nname: demo\n---\n", encoding="utf-8")
+    (source / "references" / "guide.md").write_text("Guide", encoding="utf-8")
+    target = home / ".rovo" / "skills" / "demo"
+
+    success, preview = install_to_agent(source, "rovo", dry_run=True)
+    assert success and str(target) in preview
+    assert not home.exists()
+
+    success, message = install_to_agent(source, "rovo")
+    assert success, message
+    assert (target / "SKILL.md").read_bytes() == (source / "SKILL.md").read_bytes()
+    assert (target / "references" / "guide.md").read_text(encoding="utf-8") == "Guide"
+    assert not (home / ".rovodev").exists()
+    assert not (tmp_path / ".rovo").exists()
 
 
 def test_opencode_package_install_and_collision(tmp_path, monkeypatch):

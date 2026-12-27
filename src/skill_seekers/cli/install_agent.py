@@ -50,6 +50,7 @@ AGENT_PATHS = {
     "windsurf": "~/.windsurf/skills/",  # Global
     "neovate": "~/.neovate/skills/",  # Global
     "roo": ".roo/skills/",  # Project-relative (Roo Code, Cline fork)
+    "rovo": "~/.rovo/skills/",  # Global (Rovo CLI)
     "cline": ".cline/skills/",  # Project-relative (Cline AI)
     "aider": "~/.aider/skills/",  # Global (terminal AI coding)
     "bolt": ".bolt/skills/",  # Project-relative (Bolt.new/Bolt.diy)
