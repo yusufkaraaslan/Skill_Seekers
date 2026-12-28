@@ -254,7 +254,11 @@ class EmbeddingPipeline:
         """Initialize pipeline."""
         self.config = config
         self.provider = self._create_provider()
-        self.cache = EmbeddingCache(config.cache_dir)
+        # A model name can be shared by simulated and real providers with different vectors.
+        cache_dir = config.cache_dir
+        if cache_dir:
+            cache_dir = Path(cache_dir) / f"{config.provider}-{self.provider.get_dimension()}"
+        self.cache = EmbeddingCache(cache_dir)
         self.cost_tracker = CostTracker()
 
     def _create_provider(self) -> EmbeddingProvider:
