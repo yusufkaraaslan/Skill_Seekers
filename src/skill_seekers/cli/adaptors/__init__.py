@@ -4,8 +4,8 @@ Multi-LLM Adaptor Registry
 
 Provides factory function to get platform-specific adaptors for skill generation.
 Supports Claude AI, Google Gemini, OpenAI ChatGPT, MiniMax AI, OpenCode,
-Kimi, DeepSeek, Qwen, OpenRouter, Requesty, TeamoRouter, Straitly, LiteLLM, Together AI, Fireworks AI,
-and generic Markdown export.
+Kimi, DeepSeek, Qwen, OpenRouter, Requesty, TeamoRouter, Straitly, Flatkey, LiteLLM, Together AI,
+Fireworks AI, and generic Markdown export.
 """
 
 from .base import SkillAdaptor, SkillMetadata
@@ -117,6 +117,11 @@ except ImportError:
     StraitlyAdaptor = None
 
 try:
+    from .flatkey import FlatkeyAdaptor
+except ImportError:
+    FlatkeyAdaptor = None
+
+try:
     from .litellm import LiteLLMAdaptor
 except ImportError:
     LiteLLMAdaptor = None
@@ -188,6 +193,8 @@ if TeamoRouterAdaptor:
     ADAPTORS["teamorouter"] = TeamoRouterAdaptor
 if StraitlyAdaptor:
     ADAPTORS["straitly"] = StraitlyAdaptor
+if FlatkeyAdaptor:
+    ADAPTORS["flatkey"] = FlatkeyAdaptor
 if LiteLLMAdaptor:
     ADAPTORS["litellm"] = LiteLLMAdaptor
 if TogetherAdaptor:
@@ -207,7 +214,8 @@ def get_adaptor(platform: str, config: dict = None) -> SkillAdaptor:
     Args:
         platform: Platform identifier (e.g., 'claude', 'gemini', 'openai', 'minimax',
                   'opencode', 'kimi', 'deepseek', 'qwen', 'openrouter', 'requesty',
-                  'teamorouter', 'straitly', 'litellm', 'together', 'fireworks', 'markdown')
+                  'teamorouter', 'straitly', 'flatkey', 'litellm', 'together', 'fireworks',
+                  'markdown')
         config: Optional platform-specific configuration
 
     Returns:
