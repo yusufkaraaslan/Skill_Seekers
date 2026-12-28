@@ -172,6 +172,19 @@ class TestRAGChunker:
         # There should be overlap between consecutive chunks
         assert len(chunks) >= 2  # Should have multiple chunks
 
+    @pytest.mark.parametrize("overlap, next_line", [(0, 3), (1, 3), (2, 2)])
+    def test_chunk_overlap_respects_budget_at_line_boundaries(self, overlap, next_line):
+        # Each additional line costs 8 characters (2 tokens) including the newline.
+        lines = [letter * 7 for letter in "ABCDE"]
+        chunker = RAGChunker(chunk_size=6, chunk_overlap=overlap)
+
+        chunks = chunker.chunk_document("\n".join(lines), {"source": "test"})
+
+        assert [chunk["page_content"] for chunk in chunks] == [
+            "\n".join(lines[:3]),
+            "\n".join(lines[next_line:]),
+        ]
+
     def test_chunk_skill_directory(self, tmp_path):
         """Test chunking entire skill directory."""
         # Create temporary skill directory

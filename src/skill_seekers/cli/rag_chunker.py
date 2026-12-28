@@ -355,14 +355,14 @@ class RAGChunker:
             if j < len(boundaries) - 1:
                 # Find boundary for overlap
                 overlap_start = max(start_pos, end_pos - overlap_chars)
-                # Find nearest boundary to overlap_start
-                overlap_boundary_idx = min(j - 1, i + 1)
+                # If no earlier boundary fits the overlap budget, start at the chunk end.
+                overlap_boundary_idx = j
                 for k in range(i + 1, j):
                     if boundaries[k] >= overlap_start:
                         overlap_boundary_idx = k
                         break
 
-                i = overlap_boundary_idx if overlap_boundary_idx > i else i + 1
+                i = overlap_boundary_idx
             else:
                 # No more chunks
                 break
