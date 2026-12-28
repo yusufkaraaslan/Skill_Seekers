@@ -25,6 +25,7 @@ from skill_seekers.cli.embedding_pipeline import (
     EmbeddingConfig,
     EmbeddingPipeline,
     LocalEmbeddingProvider,
+    OpenAIEmbeddingProvider,
     EmbeddingCache,
     CostTracker,
 )
@@ -172,6 +173,38 @@ def test_pipeline_caching():
         result2 = pipeline.generate_batch(texts, show_progress=False)
         assert result2.cached_count == 3
         assert result2.generated_count == 0
+
+
+def test_pipeline_disk_cache_respects_dimension(tmp_path):
+    """Changing the local dimension must not mix vector sizes in a batch."""
+    small = EmbeddingConfig(provider="local", model="test", dimension=32, cache_dir=tmp_path)
+    large = EmbeddingConfig(provider="local", model="test", dimension=64, cache_dir=tmp_path)
+    EmbeddingPipeline(small).generate_batch(["old"], show_progress=False)
+
+    result = EmbeddingPipeline(large).generate_batch(["old", "new"], show_progress=False)
+
+    assert [len(vector) for vector in result.embeddings] == [64, 64]
+    assert result.cached_count == 0
+    assert EmbeddingPipeline(small).generate_batch(["old"], show_progress=False).cached_count == 1
+
+
+def test_pipeline_disk_cache_respects_provider(tmp_path, monkeypatch):
+    """A simulated local vector must not stand in for an equally sized OpenAI vector."""
+    model = "text-embedding-ada-002"
+    local = EmbeddingConfig(provider="local", model=model, dimension=1536, cache_dir=tmp_path)
+    remote = EmbeddingConfig(provider="openai", model=model, dimension=1536, cache_dir=tmp_path)
+    EmbeddingPipeline(local).generate_batch(["doc"], show_progress=False)
+    expected = [0.5] * 1536
+    monkeypatch.setattr(
+        OpenAIEmbeddingProvider,
+        "generate_embeddings",
+        lambda _self, texts: [expected for _ in texts],
+    )
+
+    result = EmbeddingPipeline(remote).generate_batch(["doc"], show_progress=False)
+
+    assert result.embeddings == [expected]
+    assert result.cached_count == 0
 
 
 def test_pipeline_batch_processing():
