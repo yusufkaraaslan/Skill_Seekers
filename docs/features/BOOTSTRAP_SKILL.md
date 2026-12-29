@@ -65,6 +65,25 @@ skill-seekers install-agent output/skill-seekers --agent claude
 
 ---
 
+## Compare two revisions
+
+From a checkout with the development dependencies installed and both tags
+available locally, run:
+
+```bash
+uv run --no-sync ./scripts/diff_bootstrap_skills.sh v3.10.0 v3.11.0
+```
+
+You can also pass branches or commit IDs, for example `v3.11.0 HEAD`.
+The script exports both revisions with `git archive` and runs the current
+bootstrap on each in a temporary directory with enhancement off. It leaves
+your working tree and `output/skill-seekers/` alone.
+
+The report compares detected patterns and configuration settings. Under
+`API references`, `+` marks an added page, `-` a removed page, and `~` a page
+whose contents changed. A docstring edit can change a page even when the
+function signature stays the same.
+
 ## How It Works
 
 ### Architecture
