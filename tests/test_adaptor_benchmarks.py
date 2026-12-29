@@ -419,6 +419,7 @@ class TestCrossPlatformPackageSizes(unittest.TestCase):
             "requesty",
             "teamorouter",
             "straitly",
+            "trustedrouter",
             "litellm",
             "together",
             "fireworks",
