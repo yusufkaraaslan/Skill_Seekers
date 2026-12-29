@@ -1,6 +1,6 @@
 """End-to-end bootstrap checks using one isolated sample project per session.
 
-Run with pytest tests/test_bootstrap_skill_e2e.py -v. Requires Python and bash.
+Run with pytest tests/test_bootstrap_skill_e2e.py -v. Requires Python, bash and Git.
 """
 
 from pathlib import Path
@@ -29,6 +29,69 @@ def output_skill_dir(bootstrap_artifact):
 @pytest.mark.e2e
 class TestBootstrapSkillE2E:
     """End-to-end tests for bootstrap skill"""
+
+    def test_diff_bootstrap_skills(self, project_root, tmp_path):
+        """Compare committed snapshots without checking them out over local edits."""
+        import os
+        import sys
+
+        import git
+
+        from tests.subprocess_helpers import run_process_tree
+
+        repo = git.Repo.init(tmp_path)
+        service = tmp_path / "service.py"
+        service.write_text("def query(): return 1\n")
+        (tmp_path / "legacy.py").write_text("def fetch(): return 1\n")
+        repo.index.add(["service.py", "legacy.py"])
+        repo.index.commit("Original API")
+        repo.create_tag("v1")
+
+        repo.index.remove(["legacy.py"], working_tree=True)
+        service.write_text("def query(key: str): return key\n")
+        (tmp_path / "db.py").write_text("class DatabaseSingleton:\n    pass\n")
+        (tmp_path / "config.json").write_text('{"port": 8000, "debug": false}')
+        repo.index.add(["service.py", "db.py", "config.json"])
+        head = repo.index.commit("Replace legacy backend")
+        service.write_text("uncommitted work\n")
+
+        script = project_root / "scripts/diff_bootstrap_skills.sh"
+        result = run_process_tree(
+            ["bash", str(script), "v1", "HEAD"],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHON": sys.executable},
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "Patterns: 0 -> 1 (+1)" in result.stdout
+        assert "Settings: 0 -> 2 (+2)" in result.stdout
+        assert "+ db.md" in result.stdout
+        assert "- legacy.md" in result.stdout
+        assert "~ service.md" in result.stdout
+        assert repo.head.commit == head
+        assert not repo.head.is_detached
+        assert service.read_text() == "uncommitted work\n"
+        assert not repo.untracked_files
+
+    def test_diff_bootstrap_checks_both_revisions_before_building(self, project_root, tmp_path):
+        import os
+
+        import git
+
+        from tests.subprocess_helpers import run_process_tree
+
+        repo = git.Repo.init(tmp_path)
+        repo.index.commit("Initial commit")
+        script = project_root / "scripts/diff_bootstrap_skills.sh"
+        result = run_process_tree(
+            ["bash", str(script), "HEAD", "missing-tag"],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHON": "must-not-run"},
+            timeout=10,
+        )
+        assert result.returncode != 0
+        assert result.stderr.strip() == "Unknown revision: missing-tag"
+        assert not result.stdout
 
     def test_bootstrap_creates_output_structure(self, run_bootstrap, output_skill_dir):
         """Verify bootstrap creates correct directory structure"""
