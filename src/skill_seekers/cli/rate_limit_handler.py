@@ -156,6 +156,8 @@ class RateLimitHandler:
                     rate_info = self.extract_rate_limit_info(response)
                     return self.handle_rate_limit(rate_info)
 
+            except RateLimitError:
+                raise
             except Exception:
                 pass  # Not a rate limit error
 
