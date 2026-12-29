@@ -190,6 +190,22 @@ class TestRateLimitHandler:
         with pytest.raises(RateLimitError):
             handler.handle_rate_limit(rate_info)
 
+    def test_check_response_rate_limit_non_interactive_raises(self):
+        """Test 403 rate limit response propagates RateLimitError in non-interactive mode."""
+        handler = RateLimitHandler(token=None, interactive=False)
+
+        mock_response = Mock()
+        mock_response.status_code = 403
+        mock_response.headers = {
+            "X-RateLimit-Limit": "60",
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": "1700000000",
+        }
+        mock_response.json.return_value = {"message": "API rate limit exceeded for 1.2.3.4"}
+
+        with pytest.raises(RateLimitError):
+            handler.check_response(mock_response)
+
 
 class TestConfigManagerIntegration:
     """Test ConfigManager integration with rate limit handler."""
