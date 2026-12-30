@@ -47,6 +47,7 @@ class TestGetUploadPlatforms(unittest.TestCase):
             "requesty",
             "teamorouter",
             "straitly",
+            "xindu",
             "litellm",
             "together",
             "fireworks",
@@ -85,7 +86,7 @@ class TestArgumentBuildersDeriveChoices(unittest.TestCase):
     def test_upload_accepts_openai_compatible_and_vector(self):
         from skill_seekers.cli.arguments.upload import add_upload_arguments
 
-        for target in ("minimax", "deepseek", "pinecone"):
+        for target in ("minimax", "deepseek", "xindu", "pinecone"):
             args = self._parse(add_upload_arguments, ["pkg.zip", "--target", target])
             self.assertEqual(args.target, target)
 
@@ -100,7 +101,7 @@ class TestArgumentBuildersDeriveChoices(unittest.TestCase):
     def test_package_accepts_all_registered_platforms(self):
         from skill_seekers.cli.arguments.package import add_package_arguments
 
-        for target in ("minimax", "qdrant", "markdown"):
+        for target in ("minimax", "xindu", "qdrant", "markdown"):
             args = self._parse(add_package_arguments, ["output/x", "--target", target])
             self.assertEqual(args.target, target)
 

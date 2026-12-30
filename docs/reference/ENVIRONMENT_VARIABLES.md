@@ -200,6 +200,9 @@ Packaging runs locally. The keys below apply to `enhance`, `upload` (chat valida
 | --- | --- | --- |
 | `teamorouter` | `TEAMOROUTER_API_KEY` | `deepseek-v4-flash` |
 | `straitly` | `STRAITLY_API_KEY` | `deepseek/deepseek-v4-1-flash-1017` |
+| `xindu` | `XINDU_API_KEY` ([Get an API key](https://xindu.xyz)) | `gpt-6.3-astra` |
+
+Install `skill-seekers[xindu]` and use `skill-seekers package output/react --target xindu` to build a ZIP without sending data. With `XINDU_API_KEY` set, `skill-seekers enhance output/react --target xindu` sends instructions and references to Xindu. Use `--model` to select another model.
 
 ### LiteLLM with provider-managed credentials
 
@@ -220,6 +223,7 @@ skill-seekers create <source>
 | Requesty     | `https://router.requesty.ai/v1`       |
 | TeamoRouter  | `https://api.teamorouter.com/v1`      |
 | Straitly     | `https://api.straitly.ai/v1`          |
+| Xindu        | `https://xindu.xyz/v1`                |
 | Groq         | `https://api.groq.com/openai/v1`      |
 | Cerebras     | `https://api.cerebras.ai/v1`          |
 | Mistral      | `https://api.mistral.ai/v1`           |

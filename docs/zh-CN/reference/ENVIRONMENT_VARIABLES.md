@@ -192,6 +192,10 @@ AI **增强**步骤（`create`、`scan`、`enhance`）通过一个抽象层
 export SKILL_SEEKER_PROVIDER=moonshot
 ```
 
+### 显式选择网关
+
+安装 `skill-seekers[xindu]` 后，运行 `skill-seekers package output/react --target xindu` 即可在本地打包，无需密钥。使用增强或聊天验证时，请先[获取 Xindu API 密钥](https://xindu.xyz)并设置 `XINDU_API_KEY`。默认模型为 `gpt-6.3-astra`，可通过 `--model` 更换。验证只发送打包后的系统指令，增强还会发送参考资料。
+
 ### 任意 OpenAI 兼容提供商（OpenRouter、Groq、Cerebras、Mistral、NVIDIA NIM）
 
 ```bash
@@ -207,6 +211,7 @@ skill-seekers create <source>
 | Requesty     | `https://router.requesty.ai/v1`       |
 | TeamoRouter  | `https://api.teamorouter.com/v1`      |
 | Straitly     | `https://api.straitly.ai/v1`          |
+| Xindu        | `https://xindu.xyz/v1`                |
 | Groq         | `https://api.groq.com/openai/v1`      |
 | Cerebras     | `https://api.cerebras.ai/v1`          |
 | Mistral      | `https://api.mistral.ai/v1`           |

@@ -8,7 +8,7 @@ Comprehensive reference for AI coding agents. Skill Seekers is a Python CLI tool
 
 ### Key Capabilities
 - **Source Types (17):** Documentation websites, GitHub repos, PDFs, Word docs, EPUBs, videos, local codebases, Jupyter notebooks, HTML, OpenAPI specs, AsciiDoc, PowerPoint, Confluence, Notion, RSS feeds, man pages, chat exports
-- **Export Targets (21):** Claude, Gemini, OpenAI, MiniMax, OpenCode, Kimi, DeepSeek, Qwen, OpenRouter, Together AI, Fireworks AI, Markdown, LangChain, LlamaIndex, Haystack, Weaviate, ChromaDB, FAISS, Qdrant, Pinecone
+- **Export Targets (21):** Claude, Gemini, OpenAI, MiniMax, OpenCode, Kimi, DeepSeek, Qwen, OpenRouter, Xindu, Together AI, Fireworks AI, Markdown, LangChain, LlamaIndex, Haystack, Weaviate, ChromaDB, FAISS, Qdrant, Pinecone
 - **MCP Server:** FastMCP-based Model Context Protocol server for AI assistant integration
 
 ## Setup
@@ -42,6 +42,7 @@ Create a `.env` file or export these variables:
 ANTHROPIC_API_KEY      # For Claude AI enhancement
 GOOGLE_API_KEY         # For Gemini support
 OPENAI_API_KEY         # For OpenAI support
+XINDU_API_KEY          # For explicit --target xindu enhancement and validation
 GITHUB_TOKEN           # For GitHub repo scraping (higher rate limits)
 ```
 
