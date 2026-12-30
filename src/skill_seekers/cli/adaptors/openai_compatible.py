@@ -255,7 +255,7 @@ Always prioritize accuracy by consulting the attached documentation files before
 
                 client = self._chat_client(api_key)
 
-                client.chat.completions.create(
+                response = client.chat.completions.create(
                     model=model,
                     messages=[
                         {"role": "system", "content": instructions},
@@ -267,6 +267,18 @@ Always prioritize accuracy by consulting the attached documentation files before
                     temperature=0.3,
                     max_tokens=100,
                 )
+
+                # Some gateways return HTTP 200 for an error. Never echo its
+                # payload here: it can contain credentials or skill content.
+                error = getattr(response, "error", None)
+                choices = getattr(response, "choices", None)
+                if not choices or (isinstance(error, (dict, str)) and error):
+                    return {
+                        "success": False,
+                        "skill_id": None,
+                        "url": None,
+                        "message": f"Validation failed: {self.PLATFORM_NAME} returned an error or no choices.",
+                    }
 
                 return {
                     "success": True,
