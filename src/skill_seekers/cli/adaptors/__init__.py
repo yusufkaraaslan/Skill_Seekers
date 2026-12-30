@@ -4,11 +4,12 @@ Multi-LLM Adaptor Registry
 
 Provides factory function to get platform-specific adaptors for skill generation.
 Supports Claude AI, Google Gemini, OpenAI ChatGPT, MiniMax AI, OpenCode,
-Kimi, DeepSeek, Qwen, OpenRouter, Requesty, TeamoRouter, Straitly, LiteLLM, Together AI, Fireworks AI,
+Kimi, DeepSeek, Qwen, OpenRouter, Requesty, TeamoRouter, Straitly, Xindu, LiteLLM, Together AI, Fireworks AI,
 and generic Markdown export.
 """
 
 from .base import SkillAdaptor, SkillMetadata
+from .xindu import XinduAdaptor
 
 # Import adaptors (some may not be implemented yet)
 try:
@@ -188,6 +189,7 @@ if TeamoRouterAdaptor:
     ADAPTORS["teamorouter"] = TeamoRouterAdaptor
 if StraitlyAdaptor:
     ADAPTORS["straitly"] = StraitlyAdaptor
+ADAPTORS["xindu"] = XinduAdaptor
 if LiteLLMAdaptor:
     ADAPTORS["litellm"] = LiteLLMAdaptor
 if TogetherAdaptor:
@@ -207,7 +209,7 @@ def get_adaptor(platform: str, config: dict = None) -> SkillAdaptor:
     Args:
         platform: Platform identifier (e.g., 'claude', 'gemini', 'openai', 'minimax',
                   'opencode', 'kimi', 'deepseek', 'qwen', 'openrouter', 'requesty',
-                  'teamorouter', 'straitly', 'litellm', 'together', 'fireworks', 'markdown')
+                  'teamorouter', 'straitly', 'xindu', 'litellm', 'together', 'fireworks', 'markdown')
         config: Optional platform-specific configuration
 
     Returns:

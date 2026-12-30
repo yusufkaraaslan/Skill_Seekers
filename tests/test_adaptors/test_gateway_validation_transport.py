@@ -1,10 +1,13 @@
 """Exercise chat validation and explicit gateway selection through the offline OpenAI SDK."""
 
 import json
+import sys
 
 import pytest
 
 from skill_seekers.cli.adaptors import get_adaptor
+from skill_seekers.cli.enhance_command import main as enhance_main
+from skill_seekers.cli.upload_skill import upload_skill_api
 
 openai = pytest.importorskip("openai")
 httpx = pytest.importorskip("httpx")
@@ -73,3 +76,40 @@ def test_http_200_without_a_successful_completion_fails_validation(
     assert not result["success"] and not result.get("validated")
     assert "Validation failed" in result["message"]
     assert "private data" not in result["message"]
+
+
+def test_xindu_packaging_and_validation_use_only_the_selected_key(
+    skill_dir, tmp_path, gateway_http, monkeypatch
+):
+    requests, reply = gateway_http
+    reply["error"] = None
+    monkeypatch.delenv("XINDU_API_KEY", raising=False)
+    package = get_adaptor("xindu").package(skill_dir, tmp_path / "packages")
+    ok, message = upload_skill_api(package, target="xindu")
+    assert not ok and "XINDU_API_KEY" in message
+    assert not requests
+
+    monkeypatch.setenv("XINDU_API_KEY", "xindu-offline-key")
+    ok, message = upload_skill_api(package, target="xindu")
+    assert ok and message == "Validation successful"
+    (request,) = requests
+    assert str(request.url) == "https://xindu.xyz/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer xindu-offline-key"
+    body = json.loads(request.content)
+    assert body["model"] == "gpt-6.3-astra"
+    assert "Local instructions" in body["messages"][0]["content"]
+    assert "Reference sentinel" not in json.dumps(body)
+
+
+def test_xindu_enhancement_respects_model_override(skill_dir, gateway_http, monkeypatch):
+    requests, _ = gateway_http
+    monkeypatch.setenv("XINDU_API_KEY", "xindu-offline-key")
+    monkeypatch.setattr(
+        sys, "argv", ["enhance", str(skill_dir), "--target", "xindu", "--model", "gemini-4-argon"]
+    )
+    assert enhance_main() == 0
+    (request,) = requests
+    assert str(request.url) == "https://xindu.xyz/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer xindu-offline-key"
+    assert json.loads(request.content)["model"] == "gemini-4-argon"
+    assert (skill_dir / "SKILL.md").read_text(encoding="utf-8") == "# Ready"
