@@ -34,6 +34,7 @@ output/my-skill/ ──▶ 打包器 ──▶ output/my-skill-{platform}.{forma
 | **Requesty** | ZIP | `.zip` | Requesty |
 | **TeamoRouter** | ZIP | `.zip` | TeamoRouter |
 | **Straitly** | ZIP | `.zip` | Straitly |
+| **AI API (aiapi.network)** | ZIP | `.zip` | AI API (aiapi.network) |
 | **LiteLLM** | ZIP | `.zip` | 通过 SDK 路由模型 |
 | **Together AI** | ZIP | `.zip` | Together AI |
 | **Fireworks AI** | ZIP | `.zip` | Fireworks AI |
