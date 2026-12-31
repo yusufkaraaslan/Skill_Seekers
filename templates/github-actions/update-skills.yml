@@ -43,6 +43,7 @@ on:
           - requesty
           - teamorouter
           - straitly
+          - aiapi-network
           - litellm
           - together
           - fireworks

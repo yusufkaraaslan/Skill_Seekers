@@ -987,6 +987,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | Requesty | ZIP | `--target requesty` |
 | TeamoRouter | ZIP | `--target teamorouter` |
 | Straitly | ZIP | `--target straitly` |
+| AI API (aiapi.network) | ZIP | `--target aiapi-network` |
 | [LiteLLM](../features/ENHANCEMENT_MODES.md#litellm) | ZIP | `--target litellm` |
 | Together AI | ZIP | `--target together` |
 | Fireworks AI | ZIP | `--target fireworks` |
