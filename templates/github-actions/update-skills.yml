@@ -43,6 +43,7 @@ on:
           - requesty
           - teamorouter
           - straitly
+          - anubisrouter
           - litellm
           - together
           - fireworks
