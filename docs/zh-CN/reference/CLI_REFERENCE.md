@@ -952,6 +952,7 @@ skill-seekers package SKILL_DIRECTORY [options]
 | Requesty | ZIP | `--target requesty` |
 | TeamoRouter | ZIP | `--target teamorouter` |
 | Straitly | ZIP | `--target straitly` |
+| QuickSilver Pro | ZIP | `--target quicksilverpro` |
 | LiteLLM | ZIP | `--target litellm` |
 | Together AI | ZIP | `--target together` |
 | Fireworks AI | ZIP | `--target fireworks` |
