@@ -47,6 +47,7 @@ class TestGetUploadPlatforms(unittest.TestCase):
             "requesty",
             "teamorouter",
             "straitly",
+            "quicksilverpro",
             "litellm",
             "together",
             "fireworks",
