@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Infron** — Select `--target infron` for local ZIP packaging, chat validation or API enhancement. Validation and enhancement use `INFRON_API_KEY`. The default model is `openai/gpt-4o-mini`.
+
 - FastMCP `enhance_skill` accepts an optional `model` for API enhancement. Agents can select a gateway model per request without changing the server environment.
 - **[Straitly](https://straitly.ai/docs/quickstart)** — Install `skill-seekers[straitly]` and pass `--target straitly` to package locally. Enhancement and chat validation use `STRAITLY_API_KEY` and default to `deepseek/deepseek-v4-1-flash-1017`. Override it with `--model`. Thanks to [@HashimSyedUBC](https://github.com/HashimSyedUBC) for the adaptor and offline tests in [#500](https://github.com/yusufkaraaslan/Skill_Seekers/pull/500).
 - **[TeamoRouter](https://teamorouter.com/docs/api-integration)** — Install `skill-seekers[teamorouter]` and pass `--target teamorouter` to package locally. Enhancement and chat validation use `TEAMOROUTER_API_KEY` and default to `deepseek-v4-flash`. Override it with `--model`. Thanks to [@2867297362mjb-sketch](https://github.com/2867297362mjb-sketch) for the adaptor and offline tests in [#498](https://github.com/yusufkaraaslan/Skill_Seekers/pull/498).

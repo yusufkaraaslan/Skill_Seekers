@@ -383,7 +383,12 @@ class TestInstallSkillOptions:
 @pytest.mark.skipif(not MCP_AVAILABLE, reason="MCP package not installed")
 @pytest.mark.parametrize(
     ("target", "failed_operation"),
-    [("markdown", None), ("claude", "Upload"), ("straitly", "Validation")],
+    [
+        ("markdown", None),
+        ("claude", "Upload"),
+        ("straitly", "Validation"),
+        ("infron", "Validation"),
+    ],
 )
 async def test_marketplace_targets_are_previewed_and_failure_is_reported(
     tmp_path, monkeypatch, target, failed_operation
@@ -411,6 +416,7 @@ async def test_marketplace_targets_are_previewed_and_failure_is_reported(
     }
     monkeypatch.setenv("ANTHROPIC_API_KEY", "unit-test")
     monkeypatch.setenv("STRAITLY_API_KEY", "unit-test")
+    monkeypatch.setenv("INFRON_API_KEY", "unit-test")
     upload = AsyncMock(return_value=[TextContent(type="text", text="❌ Provider unavailable")])
     monkeypatch.setattr(packaging_tools, "upload_skill_tool", upload)
     publish = AsyncMock(
