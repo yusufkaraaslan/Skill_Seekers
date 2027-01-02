@@ -207,6 +207,7 @@ skill-seekers create <source>
 | Requesty     | `https://router.requesty.ai/v1`       |
 | TeamoRouter  | `https://api.teamorouter.com/v1`      |
 | Straitly     | `https://api.straitly.ai/v1`          |
+| Infron       | `https://llm.onerouter.pro/v1`        |
 | Groq         | `https://api.groq.com/openai/v1`      |
 | Cerebras     | `https://api.cerebras.ai/v1`          |
 | Mistral      | `https://api.mistral.ai/v1`           |
@@ -214,6 +215,8 @@ skill-seekers create <source>
 
 > 请务必设置 `OPENAI_MODEL` —— OpenAI 的默认模型（`gpt-4o`）在其他提供商上不存在。
 > 确保没有设置更高优先级的密钥（如 `ANTHROPIC_API_KEY`），否则它会胜出。
+
+使用 Infron 时，安装 `skill-seekers[infron]`，显式选择 `--target infron`。本地打包无需密钥。使用 `INFRON_API_KEY` 验证时会发送打包后的指令，增强时还会发送参考内容，两者均可能产生推理费用。默认模型为 `openai/gpt-4o-mini`，通过 `--model` 切换时需保留厂商前缀。
 
 ### 使用订阅而非 API 额度（LOCAL 模式）
 

@@ -42,6 +42,7 @@ Create a `.env` file or export these variables:
 ANTHROPIC_API_KEY      # For Claude AI enhancement
 GOOGLE_API_KEY         # For Gemini support
 OPENAI_API_KEY         # For OpenAI support
+INFRON_API_KEY         # For --target infron validation or enhancement
 GITHUB_TOKEN           # For GitHub repo scraping (higher rate limits)
 ```
 
